@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+
+# Nix / direnv
+.envrc
+shell.nix
+.direnv/
+npins/
