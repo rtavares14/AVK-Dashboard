@@ -1,3 +1,5 @@
+import { DashboardLayout } from './layout/DashboardLayout.tsx'
+
 export default function App() {
-  return <h1>AVK Dashboard</h1>
+  return <DashboardLayout />
 }
