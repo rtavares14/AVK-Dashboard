@@ -1,8 +1,16 @@
+import cors from 'cors'
 import express from 'express'
+import { config } from './config/config.ts'
+import { requestLogger } from './middleware/requestLogger.ts'
+import { apiRoutes } from './route/index.ts'
 
 const app = express()
-const port = Number(process.env.PORT ?? 3000)
 
-app.listen(port, () => {
-  console.log(`Backend listening on http://localhost:${port}`)
+app.use(cors())
+app.use(express.json())
+app.use(requestLogger)
+app.use('/api', apiRoutes)
+
+app.listen(config.port, () => {
+  console.log(`Backend listening on http://localhost:${config.port}`)
 })
