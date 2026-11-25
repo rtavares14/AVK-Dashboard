@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { getWarehouseOverview, type WarehouseOverview as WarehouseOverviewData } from '../services/warehouseService.ts'
+import {
+  getWarehouseOverview,
+  type WarehouseOverview as WarehouseOverviewData,
+} from '../services/warehouseService.ts'
 
 export function WarehouseOverview() {
   const [data, setData] = useState<WarehouseOverviewData | null>(null)
