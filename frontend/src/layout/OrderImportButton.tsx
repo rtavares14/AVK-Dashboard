@@ -1,4 +1,3 @@
-
 import { useRef, useState } from 'react'
 
 const BUTTON =
@@ -33,12 +32,15 @@ export function OrderImportButton() {
             }
 
             const result = await response.json()
+
             setMessage(result.message ?? 'Orders imported successfully')
         } catch (error) {
             console.error('Order import failed:', error)
             setMessage('Import failed. Please check the file and try again.')
         } finally {
             setLoading(false)
+
+            // Allows the same file to be selected again.
             event.target.value = ''
         }
     }
