@@ -7,3 +7,5 @@ dist/
 shell.nix
 .direnv/
 npins/
+
+.DS_Store
