@@ -11,6 +11,7 @@ import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { CameraController, resetView } from './CameraController.tsx'
 import { Racks3D } from './Racks3D.tsx'
 import { autoDetail, warehouse, type Box, type Detail } from './floorPlan.ts'
+import { PRODUCT_TYPES, productColorOf } from './productTypes.ts'
 
 const DETAILS: { value: Detail; label: string }[] = [
   { value: 'racks', label: 'Racks' },
@@ -90,6 +91,8 @@ export function WarehouseScene() {
         <Racks3D
           key={detail}
           boxes={warehouse.boxes[detail]}
+          // Racks and levels hold mixed bins, so only single bins get a product colour.
+          colorOf={detail === 'bins' ? productColorOf : undefined}
           onHover={onHover}
         />
         {hover && (
@@ -184,6 +187,23 @@ export function WarehouseScene() {
         >
           {hover.box.id}
         </div>
+      )}
+      {detail === 'bins' && (
+        <ul
+          aria-label="Product types"
+          className="absolute right-3 bottom-3 flex gap-3 rounded-xl bg-white/90 px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm ring-1 ring-slate-200 backdrop-blur"
+        >
+          {Object.entries(PRODUCT_TYPES).map(([type, color]) => (
+            <li key={type} className="flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="size-2.5 rounded-sm ring-1 ring-slate-900/10"
+                style={{ backgroundColor: color }}
+              />
+              Type {type}
+            </li>
+          ))}
+        </ul>
       )}
       <p className="pointer-events-none absolute bottom-2.5 left-3 text-xs text-slate-500">
         Drag to move | right-drag to rotate | scroll to zoom
