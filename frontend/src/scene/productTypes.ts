@@ -9,11 +9,17 @@ export type ProductType = keyof typeof PRODUCT_TYPES
 
 const TYPES = Object.keys(PRODUCT_TYPES) as ProductType[]
 
-// shortcut: fake but stable type per bin ID, replace with the stock API's product type once it exists
+const assigned = new Map<string, ProductType>()
+
+// shortcut: random type per bin, re-rolled on each page load, replace with the stock API's product type once it exists
 export function productTypeOf(binId: string): ProductType {
-  let hash = 0
-  for (const char of binId) hash = (hash * 31 + char.charCodeAt(0)) | 0
-  return TYPES[Math.abs(hash) % TYPES.length]
+  let type = assigned.get(binId)
+  if (!type) {
+    type = TYPES[Math.floor(Math.random() * TYPES.length)]
+    // Kept per bin so colours don't flicker when the scene re-renders.
+    assigned.set(binId, type)
+  }
+  return type
 }
 
 export const productColorOf = (binId: string) =>
