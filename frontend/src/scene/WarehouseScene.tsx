@@ -10,7 +10,12 @@ import {
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { CameraController, resetView } from './CameraController.tsx'
 import { Racks3D } from './Racks3D.tsx'
-import { autoDetail, warehouse, type Box, type Detail } from './floorPlan.ts'
+import {
+  autoDetail,
+  type Box,
+  type Detail,
+  type Warehouse,
+} from './floorPlan.ts'
 
 const DETAILS: { value: Detail; label: string }[] = [
   { value: 'racks', label: 'Racks' },
@@ -32,7 +37,7 @@ interface Hover {
   y: number
 }
 
-export function WarehouseScene() {
+export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
   const controlsRef = useRef<MapControls>(null)
   const [mode, setMode] = useState<Detail | 'auto'>('auto')
   const [autoStep, setAutoStep] = useState<Detail>('racks')
@@ -86,7 +91,7 @@ export function WarehouseScene() {
           controlsRef={controlsRef}
         />
         <DetailTracker controlsRef={controlsRef} onChange={setAutoStep} />
-        <Floor />
+        <Floor warehouse={warehouse} />
         <Racks3D
           key={detail}
           boxes={warehouse.boxes[detail]}
@@ -214,7 +219,7 @@ function DetailTracker({
   return null
 }
 
-function Floor() {
+function Floor({ warehouse }: { warehouse: Warehouse }) {
   const { outline, unloading } = warehouse
   const shape = useMemo(
     () => new Shape(outline.map(([x, z]) => new Vector2(x, -z))),

@@ -1,5 +1,3 @@
-import json from './floorPlan.json'
-
 // Layout file format (metres, top-down x/z, three.js is y-up).
 type Point = [number, number]
 
@@ -18,7 +16,12 @@ export interface LayoutFile {
   /** Racks are listed in numbering order: the first one is bay 01. */
   rows: {
     id: string
-    racks: (Rect & { bay: string; levels: number })[]
+    racks: (Rect & {
+      bay: string
+      levels: number
+      /** Overrides the position count worked out from the depth. */
+      positions?: number
+    })[]
   }[]
 }
 
@@ -56,7 +59,7 @@ export function parseLayout(file: LayoutFile): Warehouse {
       const { levels } = rect
       const rackId = `${row.id}-${rect.bay}`
       // ponytail: racks run along z (bins line up along the depth), handle x-running racks if a layout ever has them
-      const bins = Math.max(1, Math.round(rect.depth / SLOT))
+      const bins = rect.positions ?? Math.max(1, Math.round(rect.depth / SLOT))
       const slot = rect.depth / bins
       const cx = rect.x + rect.width / 2
       const cz = rect.z + rect.depth / 2
@@ -114,6 +117,3 @@ export function autoDetail(relativeZoom: number): Detail {
   if (relativeZoom >= 1.8) return 'levels'
   return 'racks'
 }
-
-// ponytail: bundled file, swap for a backend fetch once the layout import exists
-export const warehouse = parseLayout(json as LayoutFile)
