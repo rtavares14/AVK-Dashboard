@@ -1,4 +1,11 @@
-import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import {
   BoxGeometry,
@@ -10,7 +17,14 @@ import {
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { CameraController, resetView } from './CameraController.tsx'
 import { Racks3D } from './Racks3D.tsx'
-import { autoDetail, warehouse, type Box, type Detail } from './floorPlan.ts'
+import { getFloorPlan } from '../services/floorplanService.ts'
+import {
+  autoDetail,
+  parseLayout,
+  type Box,
+  type Detail,
+  type Warehouse,
+} from './floorPlan.ts'
 
 const DETAILS: { value: Detail; label: string }[] = [
   { value: 'racks', label: 'Racks' },
@@ -33,6 +47,28 @@ interface Hover {
 }
 
 export function WarehouseScene() {
+  const [warehouse, setWarehouse] = useState<Warehouse | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    getFloorPlan()
+      .then((file) => setWarehouse(parseLayout(file)))
+      .catch((err: Error) => setError(err.message))
+  }, [])
+
+  if (!warehouse) {
+    return (
+      <p className="grid h-full place-items-center rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+        {error
+          ? `Could not load the floor plan (${error}).`
+          : 'Loading floor plan…'}
+      </p>
+    )
+  }
+  return <Scene warehouse={warehouse} />
+}
+
+function Scene({ warehouse }: { warehouse: Warehouse }) {
   const controlsRef = useRef<MapControls>(null)
   const [mode, setMode] = useState<Detail | 'auto'>('auto')
   const [autoStep, setAutoStep] = useState<Detail>('racks')
@@ -86,7 +122,7 @@ export function WarehouseScene() {
           controlsRef={controlsRef}
         />
         <DetailTracker controlsRef={controlsRef} onChange={setAutoStep} />
-        <Floor />
+        <Floor warehouse={warehouse} />
         <Racks3D
           key={detail}
           boxes={warehouse.boxes[detail]}
@@ -214,7 +250,7 @@ function DetailTracker({
   return null
 }
 
-function Floor() {
+function Floor({ warehouse }: { warehouse: Warehouse }) {
   const { outline, unloading } = warehouse
   const shape = useMemo(
     () => new Shape(outline.map(([x, z]) => new Vector2(x, -z))),
