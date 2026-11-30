@@ -200,7 +200,7 @@ export function WarehouseScene() {
                 className="size-2.5 rounded-sm ring-1 ring-slate-900/10"
                 style={{ backgroundColor: color }}
               />
-              Type {type}
+              {type === 'E' ? 'Empty' : type === 'M' ? 'Mixed' : `Type ${type}`}
             </li>
           ))}
         </ul>
