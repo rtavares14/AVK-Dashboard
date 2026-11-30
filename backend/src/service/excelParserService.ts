@@ -7,18 +7,24 @@ export interface ParsedExcelFile {
     data: Record<string, unknown>[];
 }
 
-export function parseExcelFile(filePath: string): ParsedExcelFile {
-    const workbook = XLSX.readFile(filePath, { cellDates: true });
+export function parseExcelFile(
+    buffer: Buffer,
+    fileName: string
+): ParsedExcelFile {
+    const workbook = XLSX.read(buffer, {
+        type: "buffer",
+        cellDates: true
+    });
 
     const sheetName = workbook.SheetNames[0];
 
     if (!sheetName) {
-        throw new Error(`No worksheets found in ${filePath}`);
+        throw new Error(`No worksheets found in ${fileName}`);
     }
 
     const worksheet = workbook.Sheets[sheetName];
 
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>( // Use utils sheet to json to easily convert XSLX files to JSON.
         worksheet,
         {
             defval: null,
@@ -27,7 +33,7 @@ export function parseExcelFile(filePath: string): ParsedExcelFile {
     );
 
     return {
-        fileName: filePath,
+        fileName,
         sheetName,
         recordCount: rows.length,
         data: rows
