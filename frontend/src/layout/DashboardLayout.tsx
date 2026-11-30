@@ -1,7 +1,7 @@
 import { DashboardHeader, LayoutTabs } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { WarehouseScene } from '../scene/WarehouseScene.tsx'
-import {OrderImportButton} from "./OrderImportButton.tsx";
+import {OrderLayout} from "./OrderLayout.tsx";
 
 export function DashboardLayout() {
     return (
@@ -23,7 +23,7 @@ export function DashboardLayout() {
                     </div>
                 </Panel>
                 <Panel title="Orders" description="Import and manage warehouse orders.">
-                    <OrderImportButton />
+                    <OrderLayout />
                 </Panel>
             </main>
         </div>

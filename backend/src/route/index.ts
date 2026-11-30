@@ -10,4 +10,4 @@ apiRoutes.use('/warehouse', warehouseRoutes)
 apiRoutes.use('/racks', rackRoutes)
 apiRoutes.use('/forklifts', forkLiftRoutes)
 apiRoutes.use('/heatmap', heatmapRoutes)
-apiRoutes.use("/import", importRoutes);
+apiRoutes.use("/import", importRoutes)
