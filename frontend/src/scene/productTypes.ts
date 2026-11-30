@@ -1,3 +1,5 @@
+import { warehouse } from './floorPlan.ts'
+
 // Muted hues that sit next to the slate UI but stay apart in hue and lightness under scene lighting.
 export const PRODUCT_TYPES = {
   A: '#8ec5b5', // sage teal
@@ -26,3 +28,20 @@ export function productTypeOf(binId: string): ProductType {
 
 export const productColorOf = (binId: string) =>
   PRODUCT_TYPES[productTypeOf(binId)]
+
+/** Level type from its bins: empty bins are ignored, one stocked type keeps its own colour, more than one is mixed. */
+export function levelTypeOf(binTypes: ProductType[]): ProductType {
+  const stocked = new Set(binTypes.filter((t) => t !== 'E'))
+  if (stocked.size === 0) return 'E'
+  return stocked.size === 1 ? [...stocked][0] : 'M'
+}
+
+// Bin `A-01-2-3` sits on level `A-01-x-3`.
+const binsOfLevel = new Map<string, string[]>()
+for (const { id } of warehouse.boxes.bins) {
+  const levelId = id.replace(/-\d+-(\d+)$/, '-x-$1')
+  binsOfLevel.set(levelId, [...(binsOfLevel.get(levelId) ?? []), id])
+}
+
+export const levelColorOf = (levelId: string) =>
+  PRODUCT_TYPES[levelTypeOf((binsOfLevel.get(levelId) ?? []).map(productTypeOf))]
