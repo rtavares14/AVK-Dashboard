@@ -1,10 +1,5 @@
+
 import type { Database } from "sqlite3";
-
-export interface ImportBatch {
-    table: string;
-    records: Record<string, unknown>[];
-}
-
 export class SQLiteImportService {
 
     async importRecords(
@@ -12,6 +7,7 @@ export class SQLiteImportService {
         table: string,
         records: Record<string, unknown>[]
     ): Promise<number> {
+
         if (records.length === 0) return 0;
 
         this.validateIdentifier(table);
@@ -22,55 +18,92 @@ export class SQLiteImportService {
             throw new Error("Cannot import records without columns.");
         }
 
-        columns.forEach((column) => this.validateIdentifier(column));
+        columns.forEach((column) =>
+            this.validateIdentifier(column)
+        );
+
+        // Ensure all records use the same columns.
+        for (let i = 0; i < records.length; i++) {
+            const recordColumns = Object.keys(records[i]);
+
+            if (
+                recordColumns.length !== columns.length ||
+                columns.some((column) => !recordColumns.includes(column))
+            ) {
+                throw new Error(
+                    `Inconsistent columns in ${table}, record ${i + 1}.`
+                );
+            }
+        }
+
+        const updateColumns = columns.filter(
+            (column) => column !== "id"
+        );
+
+        const conflictClause =
+            updateColumns.length > 0
+                ? `DO UPDATE SET ${updateColumns
+                    .map(
+                        (column) =>
+                            `"${column}" = excluded."${column}"`
+                    )
+                    .join(", ")}`
+                : "DO NOTHING";
 
         const sql = `
             INSERT INTO "${table}" (
                 ${columns.map((column) => `"${column}"`).join(", ")}
             )
             VALUES (${columns.map(() => "?").join(", ")})
+                ON CONFLICT ${conflictClause}
         `;
 
-        let inserted = 0;
+        let imported = 0;
 
-        for (const record of records) {
-            const values = columns.map((column) => record[column] ?? null);
+        for (let i = 0; i < records.length; i++) {
+            const record = records[i];
+
+            const values = columns.map(
+                (column) => record[column] ?? null
+            );
 
             await new Promise<void>((resolve, reject) => {
                 db.run(sql, values, (error) => {
                     if (error) {
-                        reject(error);
+                        reject(
+                            new Error(
+                                `SQLite import failed.\n` +
+                                `Table: ${table}\n` +
+                                `Record number: ${i + 1}\n` +
+                                `Record: ${JSON.stringify(record)}\n` +
+                                `Error: ${error.message}`
+                            )
+                        );
                     } else {
-                        inserted++;
+                        imported++;
                         resolve();
                     }
                 });
             });
         }
 
-        return inserted;
+        return imported;
     }
 
-    async importTransaction(
+    async withTransaction<T>(
         db: Database,
-        batches: ImportBatch[]
-    ): Promise<number> {
+        callback: () => Promise<T>
+    ): Promise<T> {
+
         await this.runQuery(db, "BEGIN TRANSACTION");
 
         try {
-            let totalInserted = 0;
-
-            for (const batch of batches) {
-                totalInserted += await this.importRecords(
-                    db,
-                    batch.table,
-                    batch.records
-                );
-            }
+            const result = await callback();
 
             await this.runQuery(db, "COMMIT");
 
-            return totalInserted;
+            return result;
+
         } catch (error) {
             await this.runQuery(db, "ROLLBACK");
             throw error;
@@ -79,11 +112,17 @@ export class SQLiteImportService {
 
     private validateIdentifier(identifier: string): void {
         if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(identifier)) {
-            throw new Error(`Invalid SQLite identifier: ${identifier}`);
+            throw new Error(
+                `Invalid SQLite identifier: ${identifier}`
+            );
         }
     }
 
-    private runQuery(db: Database, sql: string): Promise<void> {
+    private runQuery(
+        db: Database,
+        sql: string
+    ): Promise<void> {
+
         return new Promise((resolve, reject) => {
             db.run(sql, (error) => {
                 if (error) {

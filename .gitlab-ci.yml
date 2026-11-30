@@ -1,0 +1,41 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && ($CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev")'
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev"'
+
+stages: [test]
+
+variables:
+  npm_config_cache: $CI_PROJECT_DIR/.npm
+
+.check:
+  stage: test
+  image: node:26
+  cache:
+    key: npm-$APP_DIR
+    paths: [.npm/]
+  script:
+    - cd $APP_DIR
+    - npm ci --prefer-offline
+    - npm run format:check
+    - npm run lint
+    - npm run typecheck
+    - npm test
+
+# Always runs so a pipeline exists even when neither app changed
+pipeline-gate:
+  stage: test
+  image: alpine
+  script: echo ok
+
+backend:
+  extends: .check
+  variables: { APP_DIR: backend }
+  rules:
+    - changes: [backend/**/*]
+
+frontend:
+  extends: .check
+  variables: { APP_DIR: frontend }
+  rules:
+    - changes: [frontend/**/*]

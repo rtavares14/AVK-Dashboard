@@ -22,7 +22,7 @@ export function DashboardLayout() {
                         <WarehouseScene />
                     </div>
                 </Panel>
-                <Panel title="Orders" description="Import and manage warehouse orders.">
+                <Panel title="Orders" >
                     <OrderLayout />
                 </Panel>
             </main>
