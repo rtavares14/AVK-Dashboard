@@ -43,5 +43,11 @@ for (const { id } of warehouse.boxes.bins) {
   binsOfLevel.set(levelId, [...(binsOfLevel.get(levelId) ?? []), id])
 }
 
+export const levelTypeById = (levelId: string) =>
+  levelTypeOf((binsOfLevel.get(levelId) ?? []).map(productTypeOf))
+
 export const levelColorOf = (levelId: string) =>
-  PRODUCT_TYPES[levelTypeOf((binsOfLevel.get(levelId) ?? []).map(productTypeOf))]
+  PRODUCT_TYPES[levelTypeById(levelId)]
+
+export const typeLabel = (type: ProductType) =>
+  type === 'E' ? 'Empty' : type === 'M' ? 'Mixed' : `Type ${type}`

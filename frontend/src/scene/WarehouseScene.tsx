@@ -13,8 +13,10 @@ import { Racks3D } from './Racks3D.tsx'
 import { autoDetail, warehouse, type Box, type Detail } from './floorPlan.ts'
 import {
   levelColorOf,
-  PRODUCT_TYPES,
+  levelTypeById,
   productColorOf,
+  productTypeOf,
+  type ProductType,
 } from './productTypes.ts'
 
 const DETAILS: { value: Detail; label: string }[] = [
@@ -37,7 +39,12 @@ interface Hover {
   y: number
 }
 
-export function WarehouseScene() {
+interface Props {
+  /** Show only levels and bins of this type; null shows everything. Racks have no type, so they are never filtered. */
+  typeFilter: ProductType | null
+}
+
+export function WarehouseScene({ typeFilter }: Props) {
   const controlsRef = useRef<MapControls>(null)
   const [mode, setMode] = useState<Detail | 'auto'>('auto')
   const [autoStep, setAutoStep] = useState<Detail>('racks')
@@ -45,6 +52,25 @@ export function WarehouseScene() {
   const detail = mode === 'auto' ? autoStep : mode
   // Switching detail unmounts the hovered box without a pointer-out event, so drop hovers from another level.
   const hover = pointer?.detail === detail ? pointer : null
+  const [boxes, faded] = useMemo(() => {
+    const all = warehouse.boxes[detail]
+    const typeOf =
+      detail === 'bins'
+        ? productTypeOf
+        : detail === 'levels'
+          ? levelTypeById
+          : null
+    if (!typeFilter || !typeOf) return [all, []]
+    const match = (b: Box) => typeOf(b.id) === typeFilter
+    return [all.filter(match), all.filter((b) => !match(b))]
+  }, [detail, typeFilter])
+  // Racks stay neutral; levels take the combined colour of their bins.
+  const colorOf =
+    detail === 'bins'
+      ? productColorOf
+      : detail === 'levels'
+        ? levelColorOf
+        : undefined
 
   const onHover = useCallback(
     (box: Box | null, e?: ThreeEvent<PointerEvent>) => {
@@ -94,17 +120,18 @@ export function WarehouseScene() {
         <Floor />
         <Racks3D
           key={detail}
-          boxes={warehouse.boxes[detail]}
-          // Racks stay neutral; levels take the combined colour of their bins.
-          colorOf={
-            detail === 'bins'
-              ? productColorOf
-              : detail === 'levels'
-                ? levelColorOf
-                : undefined
-          }
+          boxes={boxes}
+          colorOf={colorOf}
           onHover={onHover}
         />
+        {/* Filtered-out boxes stay as faint context; no hover so they never steal it from the boxes behind. */}
+        {faded.length > 0 && (
+          <Racks3D
+            key={`${detail}-faded`}
+            boxes={faded}
+            opacity={0.25}
+          />
+        )}
         {hover && (
           <lineSegments
             geometry={UNIT_EDGES}
@@ -197,23 +224,6 @@ export function WarehouseScene() {
         >
           {hover.box.id}
         </div>
-      )}
-      {detail !== 'racks' && (
-        <ul
-          aria-label="Product types"
-          className="absolute right-3 bottom-3 flex gap-3 rounded-xl bg-white/90 px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm ring-1 ring-slate-200 backdrop-blur"
-        >
-          {Object.entries(PRODUCT_TYPES).map(([type, color]) => (
-            <li key={type} className="flex items-center gap-1.5">
-              <span
-                aria-hidden
-                className="size-2.5 rounded-sm ring-1 ring-slate-900/10"
-                style={{ backgroundColor: color }}
-              />
-              {type === 'E' ? 'Empty' : type === 'M' ? 'Mixed' : `Type ${type}`}
-            </li>
-          ))}
-        </ul>
       )}
       <p className="pointer-events-none absolute bottom-2.5 left-3 text-xs text-slate-500">
         Drag to move | right-drag to rotate | scroll to zoom
