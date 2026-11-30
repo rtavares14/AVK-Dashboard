@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 
 interface PickRow {
     "Source No."?: string;
@@ -18,79 +18,122 @@ interface Order {
 }
 
 export function OrderLayout() {
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
     const [orders, setOrders] = useState<Order[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState("");
 
-    useEffect(() => {
-        const loadOrders = async () => {
-            try {
-                const response = await fetch("/api/import");
-                const result = await response.json();
 
+    const handleFileUpload = async (
+        event: React.ChangeEvent<HTMLInputElement>
+    ) => {
+        const files = event.target.files;
 
-                if (!response.ok) {
-                    throw new Error(
-                        result.message ?? "Failed to retrieve orders"
-                    );
-                }
+        if (!files || files.length === 0) return;
 
-                const picks: PickRow[] = result.data.picks.data;
+        setMessage("");
+        setOrders([]);
 
-                const groupedOrders = new Map<string, PickRow[]>();
+        if (files.length !== 3) {
+            setMessage("Please select all three Excel files.");
+            event.target.value = "";
+            return;
+        }
 
-                for (const pick of picks) {
-                    const orderNo = pick["Source No."];
+        const invalidFile = Array.from(files).some(
+            (file) => !file.name.toLowerCase().endsWith(".xlsx")
+        );
 
-                    if (!orderNo || !orderNo.startsWith("SO")) {
-                        continue;
-                    }
+        if (invalidFile) {
+            setMessage("Only .xlsx files are accepted.");
+            event.target.value = "";
+            return;
+        }
 
-                    if (!groupedOrders.has(orderNo)) {
-                        groupedOrders.set(orderNo, []);
-                    }
+        const formData = new FormData();
 
-                    groupedOrders.get(orderNo)!.push(pick);
-                }
+        Array.from(files).forEach((file) => {
+            formData.append("files", file);
+        });
 
-                const mappedOrders: Order[] = Array.from(
-                    groupedOrders.entries()
-                ).map(([orderNo, items]) => ({
-                    orderNo,
-                    items
-                }));
+        setLoading(true);
 
-                setOrders(mappedOrders);
-            } catch (error) {
-                console.error("Order loading error:", error);
+        try {
+            const response = await fetch("/api/import/upload", {
+                method: "POST",
+                body: formData,
+            });
 
-                setMessage(
-                    error instanceof Error
-                        ? error.message
-                        : "Failed to retrieve orders."
+            const responseText = await response.text();
+
+            if (!responseText) {
+                throw new Error(
+                    `Backend returned an empty response (HTTP ${response.status}).`
                 );
-            } finally {
-                setLoading(false);
             }
-        };
 
-        loadOrders();
-    }, []);
+            let result;
 
-    if (loading) {
-        return <p className="p-4 text-slate-500">Loading orders...</p>;
-    }
+            try {
+                result = JSON.parse(responseText);
+            } catch {
+                throw new Error(
+                    `Backend returned invalid JSON (HTTP ${response.status}). ` +
+                    `Response: ${responseText.slice(0, 300)}`
+                );
+            }
 
-    if (message) {
-        return <p className="p-4 text-red-500">{message}</p>;
-    }
+            if (!response.ok) {
+                throw new Error(
+                    result.message ?? "Failed to upload Excel files."
+                );
+            }
 
-    if (orders.length === 0) {
-        return <p className="p-4 text-slate-500">No orders found.</p>;
-    }
+            setMessage(
+                `${result.message} Rows imported: ${result.rowsImported ?? 0}`
+            );
+
+        } catch (error) {
+            console.error("Excel upload error:", error);
+
+            setMessage(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to upload Excel files."
+            );
+        } finally {
+            setLoading(false);
+            event.target.value = "";
+        }
+    };
 
     return (
-        <div className="flex flex-col gap-3 p-4">
+        <div className="flex flex-col gap-4 p-4">
+            <div>
+                <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".xlsx"
+                    multiple
+                    hidden
+                    onChange={handleFileUpload}
+                />
+
+                <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={loading}
+                    className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {loading ? "Importing orders..." : "Import orders"}
+                </button>
+            </div>
+
+            {message && (
+                <p className="text-sm text-red-500">{message}</p>
+            )}
+
             {orders.map((order) => (
                 <div
                     key={order.orderNo}
