@@ -1,7 +1,4 @@
-
 import type { Request, Response } from "express";
-import { unlink } from "node:fs/promises";
-
 import { getDatabase } from "../datalayer/database.ts";
 import { parseExcelFile } from "../service/excelParserService.ts";
 import { importWarehouseData } from "../service/orderService.ts";
@@ -11,7 +8,7 @@ const EXPECTED_FILES = {
     bins: "Bin Contents List.xlsx",
     items: "Items - LNS and value class.xlsx",
     picks: "Picks 16-11..20-11.xlsx",
-};
+}
 
 export async function getWarehouseDataController(
     req: Request,
@@ -59,7 +56,7 @@ export async function uploadWarehouseFilesController(
         const itemsFile = findFile(EXPECTED_FILES.items);
         const picksFile = findFile(EXPECTED_FILES.picks);
 
-        if (!binsFile || !itemsFile || !picksFile) {
+        if (!binsFile || !itemsFile || !picksFile) { // Inform on the back-end that the file type is inocrrect if needed.
             return res.status(400).json({
                 success: false,
                 message:
@@ -68,10 +65,10 @@ export async function uploadWarehouseFilesController(
         }
 
         const [bins, items, picks] = await Promise.all([
-            parseExcelFile(binsFile.path),
-            parseExcelFile(itemsFile.path),
-            parseExcelFile(picksFile.path),
-        ]);
+            parseExcelFile(binsFile.buffer, binsFile.originalname),
+            parseExcelFile(itemsFile.buffer, itemsFile.originalname),
+            parseExcelFile(picksFile.buffer, picksFile.originalname),
+        ]); // Parse through all 3 files.
 
         const db = getDatabase();
 
@@ -96,11 +93,5 @@ export async function uploadWarehouseFilesController(
                     ? error.message
                     : "Failed to process Excel files.",
         });
-    } finally {
-        await Promise.all(
-            (files ?? []).map((file) =>
-                unlink(file.path).catch(() => undefined)
-            )
-        );
     }
 }

@@ -1,20 +1,16 @@
-
 import { Router } from "express";
 import multer from "multer";
-import {
-    getWarehouseDataController,
-    uploadWarehouseFilesController
-} from "../controller/importController.ts";
+import { getWarehouseDataController, uploadWarehouseFilesController } from "../controller/importController.ts";
 
 export const importRoutes = Router();
 
 const upload = multer({
-    dest: "uploads/",
+    storage: multer.memoryStorage(),
     limits: {
         files: 3,
         fileSize: 25 * 1024 * 1024
     }
-});
+}); //Define how files are temporarily stored in memory.
 
 importRoutes.get("/", getWarehouseDataController);
 
