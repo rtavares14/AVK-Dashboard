@@ -10,10 +10,10 @@ CREATE TABLE Layout (
 CREATE TABLE Aisle (
   layout_id int NOT NULL REFERENCES Layout (id),
   code text NOT NULL,
-  x1_m decimal,
-  y1_m decimal,
-  x2_m decimal,
-  y2_m decimal,
+  x1_m decimal NOT NULL,
+  y1_m decimal NOT NULL,
+  x2_m decimal NOT NULL,
+  y2_m decimal NOT NULL,
   PRIMARY KEY (layout_id, code)
 );
 
@@ -22,8 +22,8 @@ CREATE TABLE Rack (
   layout_id int NOT NULL REFERENCES Layout (id),
   code text NOT NULL,
   aisle_code text,
-  x_m decimal,
-  y_m decimal,
+  x_m decimal NOT NULL,
+  y_m decimal NOT NULL,
   rotation_deg decimal,
   bay_length_m decimal,
   PRIMARY KEY (layout_id, code),
