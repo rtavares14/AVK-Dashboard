@@ -4,13 +4,13 @@ import { getWarehouseDataController, uploadWarehouseFilesController } from "../c
 
 export const importRoutes = Router();
 
-const upload = multer({
+const upload = multer({ // Define how files are temporarily stored in memory.
     storage: multer.memoryStorage(),
     limits: {
         files: 3,
         fileSize: 25 * 1024 * 1024
     }
-}); //Define how files are temporarily stored in memory.
+});
 
 importRoutes.get("/", getWarehouseDataController);
 
