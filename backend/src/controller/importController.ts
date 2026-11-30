@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { getDatabase } from "../datalayer/database.ts";
 import { parseExcelFile } from "../service/excelParserService.ts";
-import { importWarehouseData } from "../service/orderService.ts";
+import { importWarehouseData } from "../service/OrderService.ts";
 import { getWarehouseOverview } from "../service/warehouseService.ts";
 
 const EXPECTED_FILES = {
