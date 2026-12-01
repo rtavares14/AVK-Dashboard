@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
 
 interface OrderProduct {
   entryNo: number | null
@@ -28,6 +29,78 @@ interface UploadResponse {
   rowsImported?: number
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isOrderProduct(value: unknown): value is OrderProduct {
+  if (!isRecord(value)) return false
+
+  return (
+    (typeof value.entryNo === 'number' || value.entryNo === null) &&
+    typeof value.itemNo === 'string' &&
+    (typeof value.description === 'string' || value.description === null) &&
+    (typeof value.binCode === 'string' || value.binCode === null) &&
+    typeof value.quantity === 'number'
+  )
+}
+
+function isOrder(value: unknown): value is Order {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.id === 'number' &&
+    typeof value.orderNo === 'string' &&
+    (typeof value.pickDate === 'string' || value.pickDate === null) &&
+    (typeof value.customerNo === 'string' || value.customerNo === null) &&
+    Array.isArray(value.products) &&
+    value.products.every(isOrderProduct)
+  )
+}
+
+function isOrdersResponse(value: unknown): value is OrdersResponse {
+  return (
+    isRecord(value) &&
+    typeof value.success === 'boolean' &&
+    typeof value.message === 'string' &&
+    Array.isArray(value.data) &&
+    value.data.every(isOrder)
+  )
+}
+
+function isUploadResponse(value: unknown): value is UploadResponse {
+  return (
+    isRecord(value) &&
+    typeof value.success === 'boolean' &&
+    typeof value.message === 'string' &&
+    (value.rowsImported === undefined || typeof value.rowsImported === 'number')
+  )
+}
+
+function formatDate(date: string): string {
+  return new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
+async function loadOrdersFromApi(): Promise<Order[]> {
+  const response = await fetch('/api/import/orders')
+  const result: unknown = await response.json()
+
+  if (!isOrdersResponse(result)) {
+    throw new Error('The backend returned an invalid orders response.')
+  }
+
+  if (!response.ok || !result.success) {
+    throw new Error(result.message || 'Failed to retrieve orders.')
+  }
+
+  return result.data
+}
+
 export function OrderLayout() {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -38,56 +111,77 @@ export function OrderLayout() {
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState<'success' | 'error'>('success')
 
-  const fetchOrders = useCallback(async () => {
-    try {
-      const response = await fetch('/api/import/orders')
-      const result = (await response.json()) as OrdersResponse
+  useEffect(() => {
+    let cancelled = false
 
-      if (!response.ok || !result.success) {
-        throw new Error(result.message ?? 'Failed to retrieve orders.')
-      }
+    async function fetchInitialOrders() {
+      try {
+        const fetchedOrders = await loadOrdersFromApi()
 
-      const fetchedOrders = result.data ?? []
-      setOrders(fetchedOrders)
+        if (cancelled) return
 
-      const dates = Array.from(
-        new Set(
-          fetchedOrders
-            .map((order) => order.pickDate?.slice(0, 10))
-            .filter((date): date is string => Boolean(date)),
-        ),
-      ).sort()
+        setOrders(fetchedOrders)
 
-      setSelectedDate((currentDate) => {
-        if (currentDate && dates.includes(currentDate)) {
-          return currentDate
+        const dates = [
+          ...new Set(
+            fetchedOrders
+              .map((order) => order.pickDate?.slice(0, 10))
+              .filter((date): date is string => Boolean(date)),
+          ),
+        ].toSorted()
+
+        setSelectedDate(dates.at(-1) ?? null)
+      } catch (error) {
+        if (cancelled) return
+
+        console.error('Order retrieval error:', error)
+        setMessage(
+          error instanceof Error ? error.message : 'Failed to retrieve orders.',
+        )
+        setMessageType('error')
+      } finally {
+        if (!cancelled) {
+          setLoadingOrders(false)
         }
+      }
+    }
 
-        return dates.at(-1) ?? null
-      })
-    } catch (error) {
-      console.error('Order retrieval error:', error)
-      setMessage(
-        error instanceof Error ? error.message : 'Failed to retrieve orders.',
-      )
-      setMessageType('error')
-    } finally {
-      setLoadingOrders(false)
+    void fetchInitialOrders()
+
+    return () => {
+      cancelled = true
     }
   }, [])
 
-  useEffect(() => {
-    fetchOrders()
-  }, [fetchOrders])
+  const fetchOrders = useCallback(async () => {
+    const fetchedOrders = await loadOrdersFromApi()
 
-  // Get all unique available order dates.
-  const availableDates = Array.from(
-    new Set(
+    setOrders(fetchedOrders)
+
+    const dates = [
+      ...new Set(
+        fetchedOrders
+          .map((order) => order.pickDate?.slice(0, 10))
+          .filter((date): date is string => Boolean(date)),
+      ),
+    ].toSorted()
+
+    setSelectedDate((currentDate) => {
+      if (currentDate && dates.includes(currentDate)) {
+        return currentDate
+      }
+
+      return dates.at(-1) ?? null
+    })
+  }, [])
+
+  const availableDates = [
+    ...new Set(
       orders
         .map((order) => order.pickDate?.slice(0, 10))
         .filter((date): date is string => Boolean(date)),
     ),
-  ).sort()
+  ].toSorted()
 
   const selectedDateIndex = selectedDate
     ? availableDates.indexOf(selectedDate)
@@ -112,18 +206,7 @@ export function OrderLayout() {
     (order) => order.pickDate?.slice(0, 10) === selectedDate,
   )
 
-  const formatDate = (date: string) => {
-    return new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    })
-  }
-
-  const handleFileUpload = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
+  const handleFileUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files
 
     if (!files || files.length === 0) return
@@ -180,25 +263,30 @@ export function OrderLayout() {
         )
       }
 
-      let result: UploadResponse
+      let parsedResult: unknown
 
       try {
-        result = JSON.parse(responseText) as UploadResponse
+        parsedResult = JSON.parse(responseText)
       } catch {
         throw new Error(
-          `Backend returned non-JSON data (HTTP ${response.status}): ` +
-            responseText.slice(0, 500),
+          `Backend returned non-JSON data (HTTP ${response.status}): ${responseText.slice(0, 500)}`,
         )
       }
 
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || 'Failed to upload Excel files.')
+      if (!isUploadResponse(parsedResult)) {
+        throw new Error('The backend returned an invalid upload response.')
       }
 
-      setMessage(`${result.message} Rows imported: ${result.rowsImported ?? 0}`)
-      setMessageType('success')
+      if (!response.ok || !parsedResult.success) {
+        throw new Error(parsedResult.message || 'Failed to upload Excel files.')
+      }
 
       await fetchOrders()
+
+      setMessage(
+        `${parsedResult.message} Rows imported: ${parsedResult.rowsImported ?? 0}`,
+      )
+      setMessageType('success')
     } catch (error) {
       console.error('Excel upload error:', error)
       setMessage(
@@ -218,7 +306,7 @@ export function OrderLayout() {
 
   return (
     <div className="flex flex-col gap-4 p-4">
-      {/* Excel upload */}
+      {/* Handle the Excel upload */}
       <div>
         <input
           ref={fileInputRef}
@@ -250,12 +338,11 @@ export function OrderLayout() {
         </p>
       )}
 
-      {/* Loading */}
       {loadingOrders && (
         <p className="text-sm text-slate-500">Loading orders...</p>
       )}
 
-      {/* Date selector */}
+      {/* Day selector for orders. */}
       {!loadingOrders && availableDates.length > 0 && (
         <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <button
@@ -289,7 +376,7 @@ export function OrderLayout() {
         </div>
       )}
 
-      {/* Orders for selected date */}
+      {/* Orders for selected day within the orders. */}
       {!loadingOrders &&
         selectedOrders.map((order) => (
           <div
@@ -365,6 +452,12 @@ export function OrderLayout() {
 
       {!loadingOrders && selectedDate && selectedOrders.length === 0 && (
         <p className="text-sm text-slate-500">No orders found for this date.</p>
+      )}
+
+      {!loadingOrders && availableDates.length === 0 && (
+        <p className="text-sm text-slate-500">
+          No order dates are available. Import the Excel files to get started.
+        </p>
       )}
     </div>
   )
