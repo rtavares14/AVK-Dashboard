@@ -1,5 +1,10 @@
-
 import type { Database } from "sqlite3";
+
+export interface ImportBatch {
+    table: string;
+    records: Record<string, unknown>[];
+}
+
 export class SQLiteImportService {
 
     async importRecords(
