@@ -1,4 +1,3 @@
-
 import type { Database } from "sqlite3";
 import type { ParsedExcelFile } from "./excelParserService.ts";
 import { SQLiteImportService } from "./sqliteImportService.ts";
@@ -7,6 +6,99 @@ export interface WarehouseData {
     bins: ParsedExcelFile;
     items: ParsedExcelFile;
     picks: ParsedExcelFile;
+}
+
+
+export interface OrderProduct {
+    entryNo: number | null;
+    itemNo: string;
+    description: string | null;
+    binCode: string | null;
+    quantity: number;
+}
+
+export interface OrderWithProducts {
+    id: number;
+    orderNo: string;
+    pickDate: string | null;
+    customerNo: string | null;
+    products: OrderProduct[];
+}
+
+interface OrderQueryRow {
+    orderId: number;
+    orderNo: string | null;
+    pickDate: string | null;
+    customerNo: string | null;
+    lineId: number | null;
+    entryNo: number | null;
+    itemNo: string | null;
+    description: string | null;
+    binCode: string | null;
+    quantity: number | null;
+}
+
+export function getOrders(
+    db: Database
+): Promise<OrderWithProducts[]> {
+    return new Promise((resolve, reject) => {
+        const sql = `
+            SELECT
+                o.id AS orderId,
+                o.order_no AS orderNo,
+                o.pick_date AS pickDate,
+                o.customer_no AS customerNo,
+                ol.id AS lineId,
+                ol.entry_no AS entryNo,
+                ol.item_no AS itemNo,
+                i.description AS description,
+                ol.bin_code AS binCode,
+                ol.quantity AS quantity
+            FROM "Order" o
+            LEFT JOIN OrderLine ol
+                ON ol.order_id = o.id
+            LEFT JOIN Item i
+                ON i.item_no = ol.item_no
+            ORDER BY o.pick_date DESC, o.order_no, ol.id
+        `;
+
+        db.all(sql, [], (error, rows: OrderQueryRow[]) => {
+            if (error) {
+                reject(error);
+                return;
+            }
+
+            const orderMap = new Map<number, OrderWithProducts>();
+
+            for (const row of rows) {
+                let order = orderMap.get(row.orderId);
+
+                if (!order) {
+                    order = {
+                        id: row.orderId,
+                        orderNo: row.orderNo ?? "",
+                        pickDate: row.pickDate,
+                        customerNo: row.customerNo,
+                        products: []
+                    };
+
+                    orderMap.set(row.orderId, order);
+                }
+
+                if (row.lineId !== null && row.itemNo !== null) {
+                    order.products.push({
+                        entryNo: row.entryNo,
+                        itemNo: row.itemNo,
+                        description: row.description,
+                        binCode: row.binCode,
+                        quantity: row.quantity ?? 0
+                    });
+                }
+            }
+
+            resolve(Array.from(orderMap.values()));
+        });
+    });
 }
 
 const importer = new SQLiteImportService();
@@ -71,7 +163,6 @@ function toDate(value: unknown): string | null {
     return String(value).slice(0, 10);
 }
 
-// Convert Excel item numbers to trimmed strings.
 function normalizeItemNo(value: unknown): string {
     return String(value ?? "").trim();
 }
@@ -81,7 +172,6 @@ export async function importWarehouseData(
     data: WarehouseData
 ): Promise<number> {
     return importer.withTransaction(db, async () => {
-
 
         const itemMap = new Map<
             string,
@@ -219,7 +309,6 @@ export async function importWarehouseData(
                 lineRecords
             );
         }
-
 
         return (
             itemsImported +

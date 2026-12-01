@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { getDatabase } from "../datalayer/database.ts";
 import { parseExcelFile } from "../service/excelParserService.ts";
-import { importWarehouseData } from "../service/orderService.ts";
+import { importWarehouseData, getOrders  } from "../service/orderService.ts";
 import { getWarehouseOverview } from "../service/warehouseService.ts";
 
 const EXPECTED_FILES = {
@@ -31,6 +31,32 @@ export async function getWarehouseDataController(
                 error instanceof Error
                     ? error.message
                     : "Failed to retrieve warehouse data.",
+        });
+    }
+}
+
+export async function getOrdersController(
+    req: Request,
+    res: Response
+) {
+    try {
+        const db = getDatabase();
+        const orders = await getOrders(db);
+
+        return res.status(200).json({
+            success: true,
+            message: "Orders retrieved successfully.",
+            data: orders
+        });
+    } catch (error) {
+        console.error("Order retrieval error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message:
+                error instanceof Error
+                    ? error.message
+                    : "Failed to retrieve orders."
         });
     }
 }
