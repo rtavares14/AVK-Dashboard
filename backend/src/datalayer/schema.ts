@@ -12,7 +12,7 @@ import {
 export const warehouse = sqliteTable('Warehouse', {
   id: integer('id').primaryKey(),
   // ERP Location Code; imports from another site are rejected.
-  locationCode: text('location_code'),
+  locationCode: text('location_code').notNull(),
   name: text('name'),
 })
 
@@ -22,16 +22,18 @@ export const layouts = sqliteTable('Layout', {
   warehouseId: integer('warehouse_id')
     .notNull()
     .references(() => warehouse.id),
-  name: text('name').unique(),
+  name: text('name').notNull().unique(),
   fileName: text('file_name'),
   importedAt: integer('imported_at', { mode: 'timestamp' }),
   // True for AVK's real layout only; "Current setup" uses it.
   isCurrent: integer('is_current', { mode: 'boolean' }),
   // The corner points of the floor, as [x, y].
-  outline: text('outline', { mode: 'json' }).$type<[number, number][]>(),
+  outline: text('outline', { mode: 'json' })
+    .$type<[number, number][]>()
+    .notNull(),
   // The loading dock, where every route starts and ends (FAVK-008).
-  dockXM: real('dock_x_m'),
-  dockYM: real('dock_y_m'),
+  dockXM: real('dock_x_m').notNull(),
+  dockYM: real('dock_y_m').notNull(),
 })
 
 // The centre line of a driving aisle, named after its rows (B-C).
@@ -81,12 +83,12 @@ export const racks = sqliteTable(
     code: text('code').notNull(),
     rowCode: text('row_code').notNull(),
     // The corner with the smallest x and y.
-    xM: real('x_m'),
-    yM: real('y_m'),
+    xM: real('x_m').notNull(),
+    yM: real('y_m').notNull(),
     // Size along x (front to back).
-    widthM: real('width_m'),
+    widthM: real('width_m').notNull(),
     // Size along y (along the row).
-    lengthM: real('length_m'),
+    lengthM: real('length_m').notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.layoutId, table.code] }),
@@ -106,8 +108,8 @@ export const bins = sqliteTable(
       .references(() => layouts.id),
     code: text('code').notNull(),
     rackCode: text('rack_code').notNull(),
-    position: integer('position'),
-    level: integer('level'),
+    position: integer('position').notNull(),
+    level: integer('level').notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.layoutId, table.code] }),

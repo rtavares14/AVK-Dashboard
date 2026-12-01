@@ -13,8 +13,8 @@ CREATE TABLE `Bin` (
 	`layout_id` integer NOT NULL,
 	`code` text NOT NULL,
 	`rack_code` text NOT NULL,
-	`position` integer,
-	`level` integer,
+	`position` integer NOT NULL,
+	`level` integer NOT NULL,
 	CONSTRAINT `Bin_pk` PRIMARY KEY(`layout_id`, `code`),
 	CONSTRAINT `fk_Bin_layout_id_Layout_id_fk` FOREIGN KEY (`layout_id`) REFERENCES `Layout`(`id`),
 	CONSTRAINT `fk_Bin_layout_id_rack_code_Rack_layout_id_code_fk` FOREIGN KEY (`layout_id`,`rack_code`) REFERENCES `Rack`(`layout_id`,`code`)
@@ -36,13 +36,13 @@ CREATE TABLE `Item` (
 CREATE TABLE `Layout` (
 	`id` integer PRIMARY KEY,
 	`warehouse_id` integer NOT NULL,
-	`name` text UNIQUE,
+	`name` text NOT NULL UNIQUE,
 	`file_name` text,
 	`imported_at` integer,
 	`is_current` integer,
-	`outline` text,
-	`dock_x_m` real,
-	`dock_y_m` real,
+	`outline` text NOT NULL,
+	`dock_x_m` real NOT NULL,
+	`dock_y_m` real NOT NULL,
 	CONSTRAINT `fk_Layout_warehouse_id_Warehouse_id_fk` FOREIGN KEY (`warehouse_id`) REFERENCES `Warehouse`(`id`)
 );
 --> statement-breakpoint
@@ -69,10 +69,10 @@ CREATE TABLE `Rack` (
 	`layout_id` integer NOT NULL,
 	`code` text NOT NULL,
 	`row_code` text NOT NULL,
-	`x_m` real,
-	`y_m` real,
-	`width_m` real,
-	`length_m` real,
+	`x_m` real NOT NULL,
+	`y_m` real NOT NULL,
+	`width_m` real NOT NULL,
+	`length_m` real NOT NULL,
 	CONSTRAINT `Rack_pk` PRIMARY KEY(`layout_id`, `code`),
 	CONSTRAINT `fk_Rack_layout_id_Layout_id_fk` FOREIGN KEY (`layout_id`) REFERENCES `Layout`(`id`),
 	CONSTRAINT `fk_Rack_layout_id_row_code_Row_layout_id_code_fk` FOREIGN KEY (`layout_id`,`row_code`) REFERENCES `Row`(`layout_id`,`code`)
@@ -132,6 +132,6 @@ CREATE TABLE `Stock` (
 --> statement-breakpoint
 CREATE TABLE `Warehouse` (
 	`id` integer PRIMARY KEY,
-	`location_code` text,
+	`location_code` text NOT NULL,
 	`name` text
 );
