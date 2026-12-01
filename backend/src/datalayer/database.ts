@@ -1,35 +1,41 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import sqlite3 from 'sqlite3'
+import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath } from 'node:url'
+import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite'
+import { migrate } from 'drizzle-orm/node-sqlite/migrator'
 
-let database: sqlite3.Database | undefined
+// node:sqlite is built into Node.js, so there is no native package to build.
+export type AppDatabase = NodeSQLiteDatabase & { $client: DatabaseSync }
+
+const MIGRATIONS_DIR = fileURLToPath(
+  new URL('../../migrations', import.meta.url),
+)
+
+let database: AppDatabase | undefined
 
 // Opens the SQLite file at `path`, and creates the file and its folder when
 // they do not exist yet. SQLite only checks foreign keys on a connection that
-// turns them on, so that happens here, right after opening.
-export async function openDatabase(path: string): Promise<sqlite3.Database> {
-  mkdirSync(dirname(path), { recursive: true })
-  const db = await new Promise<sqlite3.Database>((resolve, reject) => {
-    const opened = new sqlite3.Database(path, (error) =>
-      error ? reject(error) : resolve(opened),
-    )
-  })
-  await exec(db, 'PRAGMA foreign_keys = ON')
-  database = db
-  return db
+// turns them on.
+export function openDatabase(path: string): AppDatabase {
+  if (path !== ':memory:') {
+    mkdirSync(dirname(path), { recursive: true })
+  }
+  const client = new DatabaseSync(path, { enableForeignKeyConstraints: true })
+  database = drizzle({ client })
+  return database
+}
+
+// Runs the new migrations in one transaction (Drizzle tracks them in
+// __drizzle_migrations).
+export function runMigrations(db: AppDatabase): void {
+  migrate(db, { migrationsFolder: MIGRATIONS_DIR })
 }
 
 // The connection opened at start-up, for the services that need the database.
-export function getDatabase(): sqlite3.Database {
+export function getDatabase(): AppDatabase {
   if (!database) {
     throw new Error('The database is not open yet.')
   }
   return database
-}
-
-// Runs SQL that returns no rows. It may hold several statements.
-export function exec(db: sqlite3.Database, sql: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    db.exec(sql, (error) => (error ? reject(error) : resolve()))
-  })
 }
