@@ -40,24 +40,24 @@ interface OrderQueryRow {
 export function getOrders(db: Database): Promise<OrderWithProducts[]> {
   return new Promise((resolve, reject) => {
     const sql = `
-            SELECT
-                o.id AS orderId,
-                o.order_no AS orderNo,
-                o.pick_date AS pickDate,
-                o.customer_no AS customerNo,
-                ol.id AS lineId,
-                ol.entry_no AS entryNo,
-                ol.item_no AS itemNo,
-                i.description AS description,
-                ol.bin_code AS binCode,
-                ol.quantity AS quantity
-            FROM "Order" o
-            LEFT JOIN OrderLine ol
-                ON ol.order_id = o.id
-            LEFT JOIN Item i
-                ON i.item_no = ol.item_no
-            ORDER BY o.pick_date DESC, o.order_no, ol.id
-        `
+      SELECT
+        o.id AS orderId,
+        o.order_no AS orderNo,
+        o.pick_date AS pickDate,
+        o.customer_no AS customerNo,
+        ol.id AS lineId,
+        ol.entry_no AS entryNo,
+        ol.item_no AS itemNo,
+        i.description AS description,
+        ol.bin_code AS binCode,
+        ol.quantity AS quantity
+      FROM "Order" o
+             LEFT JOIN OrderLine ol
+                       ON ol.order_id = o.id
+             LEFT JOIN Item i
+                       ON i.item_no = ol.item_no
+      ORDER BY o.pick_date DESC, o.order_no, ol.id
+    `
 
     db.all(sql, [], (error, rows: OrderQueryRow[]) => {
       if (error) {
@@ -137,7 +137,7 @@ function insertOrder(
   return new Promise((resolve, reject) => {
     db.run(
       `INSERT INTO "Order" (order_no, pick_date, customer_no)
-             VALUES (?, ?, NULL)`,
+       VALUES (?, ?, NULL)`,
       [orderNo, pickDate],
       function (error) {
         if (error) {
@@ -150,18 +150,31 @@ function insertOrder(
   })
 }
 
-function toDate(value: unknown): string | null {
-  if (!value) return null
+function toSafeString(value: unknown): string {
+  if (typeof value === 'string') return value.trim()
+  if (typeof value === 'number' || typeof value === 'bigint') {
+    return String(value)
+  }
+  if (typeof value === 'boolean') return String(value)
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString()
+  }
+  return ''
+}
 
-  if (value instanceof Date) {
+function toDate(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null
+
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return value.toISOString().slice(0, 10)
   }
 
-  return String(value).slice(0, 10)
+  const dateString = toSafeString(value)
+  return dateString ? dateString.slice(0, 10) : null
 }
 
 function normalizeItemNo(value: unknown): string {
-  return String(value ?? '').trim()
+  return toSafeString(value)
 }
 
 export async function importWarehouseData(
@@ -179,8 +192,7 @@ export async function importWarehouseData(
 
       if (!itemNo) return
 
-      const description = String(descriptionValue ?? '').trim() || null
-
+      const description = toSafeString(descriptionValue) || null
       const existing = itemMap.get(itemNo)
 
       if (!existing) {
@@ -216,7 +228,7 @@ export async function importWarehouseData(
 
     const stockRecords = data.bins.data
       .map((row) => ({
-        bin_code: String(row['Bin Code'] ?? '').trim(),
+        bin_code: toSafeString(row['Bin Code']),
         item_no: normalizeItemNo(row['Item No.']),
         quantity: Number(row['Quantity (Base)'] ?? 0),
       }))
@@ -231,8 +243,8 @@ export async function importWarehouseData(
     const orderGroups = new Map<string, Record<string, unknown>[]>()
 
     for (const row of data.picks.data) {
-      const orderNo = String(row['Source No.'] ?? '').trim()
-      const zoneCode = String(row['Zone Code'] ?? '').trim()
+      const orderNo = toSafeString(row['Source No.'])
+      const zoneCode = toSafeString(row['Zone Code'])
 
       if (!orderNo.startsWith('SO') || zoneCode !== 'PICK') {
         continue
@@ -242,14 +254,14 @@ export async function importWarehouseData(
         orderGroups.set(orderNo, [])
       }
 
-      orderGroups.get(orderNo)!.push(row)
+      orderGroups.get(orderNo)?.push(row)
     }
 
     let ordersImported = 0
     let orderLinesImported = 0
 
     for (const [orderNo, rows] of orderGroups) {
-      const pickDate = toDate(rows[0]['Registering Date'])
+      const pickDate = toDate(rows[0]?.['Registering Date'])
 
       let orderId = await getOrderId(db, orderNo)
 
@@ -259,8 +271,8 @@ export async function importWarehouseData(
         await runQuery(
           db,
           `UPDATE "Order"
-                     SET pick_date = ?
-                     WHERE id = ?`,
+           SET pick_date = ?
+           WHERE id = ?`,
           [pickDate, orderId],
         )
       }
@@ -269,10 +281,10 @@ export async function importWarehouseData(
 
       const lineRecords = rows
         .map((row) => ({
-          order_id: orderId!,
+          order_id: orderId,
           entry_no: row['Entry No.'] ?? null,
           item_no: normalizeItemNo(row['Item No.']),
-          bin_code: row['Bin Code'] ?? null,
+          bin_code: toSafeString(row['Bin Code']) || null,
           quantity: Number(row['Quantity'] ?? 0),
         }))
         .filter((row) => row.item_no !== '')

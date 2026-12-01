@@ -57,15 +57,17 @@ export async function uploadWarehouseFilesController(
   req: Request,
   res: Response,
 ) {
-  const files = req.files as Express.Multer.File[] | undefined
-
   try {
-    if (!files || files.length !== 3) {
+    const uploadedFiles = req.files
+
+    if (!Array.isArray(uploadedFiles) || uploadedFiles.length !== 3) {
       return res.status(400).json({
         success: false,
         message: 'Please upload all three Excel files.',
       })
     }
+
+    const files = uploadedFiles
 
     const findFile = (fileName: string) =>
       files.find((file) => file.originalname === fileName)
@@ -75,18 +77,18 @@ export async function uploadWarehouseFilesController(
     const picksFile = findFile(EXPECTED_FILES.picks)
 
     if (!binsFile || !itemsFile || !picksFile) {
-      // Inform on the back-end that the file type is inocrrect if needed.
       return res.status(400).json({
         success: false,
         message: 'One or more uploaded files have an unexpected filename.',
       })
     }
 
-    const [bins, items, picks] = await Promise.all([
-      parseExcelFile(binsFile.buffer, binsFile.originalname),
-      parseExcelFile(itemsFile.buffer, itemsFile.originalname),
-      parseExcelFile(picksFile.buffer, picksFile.originalname),
-    ]) // Parse through all 3 files.
+    // parseExcelFile is synchronous, so Promise.all is unnecessary.
+    const bins = parseExcelFile(binsFile.buffer, binsFile.originalname)
+
+    const items = parseExcelFile(itemsFile.buffer, itemsFile.originalname)
+
+    const picks = parseExcelFile(picksFile.buffer, picksFile.originalname)
 
     const db = getDatabase()
 

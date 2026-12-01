@@ -1,4 +1,4 @@
-import XLSX from 'xlsx'
+import { read, utils } from 'xlsx'
 
 export interface ParsedExcelFile {
   fileName: string
@@ -11,7 +11,7 @@ export function parseExcelFile(
   buffer: Buffer,
   fileName: string,
 ): ParsedExcelFile {
-  const workbook = XLSX.read(buffer, {
+  const workbook = read(buffer, {
     type: 'buffer',
     cellDates: true,
   })
@@ -24,8 +24,8 @@ export function parseExcelFile(
 
   const worksheet = workbook.Sheets[sheetName]
 
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, {
-    // Use utils sheet to json to easily convert XSLX files to JSON.
+  const rows = utils.sheet_to_json<Record<string, unknown>>(worksheet, {
+    // Use utils sheet_to_json to easily convert XSLX files to JSON.
     defval: null,
     raw: true,
   })
