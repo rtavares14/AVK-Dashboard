@@ -1,35 +1,47 @@
-import type { LayoutFile } from '../scene/floorPlan.ts'
-import { API_BASE_URL } from './apiClient.ts'
+import { ApiError, apiGet, apiRequest } from './apiClient.ts'
+
+// Layout file as the backend sends it, mirrors backend/src/model/warehouseLayout.ts
+// Metres, top-down x/z (three.js is y-up)
+type Point = [number, number]
+
+/** A footprint rectangle: x/z is the min corner, width runs along x, depth along z. */
+export interface Rect {
+  x: number
+  z: number
+  width: number
+  depth: number
+}
+
+export interface LayoutFile {
+  name: string
+  outline: Point[]
+  unloading: { x: number; z: number }
+  /** Racks are listed in numbering order: the first one is bay 01. */
+  rows: {
+    id: string
+    racks: (Rect & {
+      bay: string
+      levels: number
+      /** Overrides the position count worked out from the depth. */
+      positions?: number
+    })[]
+  }[]
+}
 
 // Returns null when no layout has been imported yet
 export async function getLayout(): Promise<LayoutFile | null> {
-  const response = await fetch(`${API_BASE_URL}/layouts`)
-  if (response.status === 404) return null
-  if (!response.ok) {
-    throw new Error(`Request to /layouts failed with status ${response.status}`)
+  try {
+    return await apiGet<LayoutFile>('/layouts')
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
   }
-  return (await response.json()) as LayoutFile
-}
-
-interface ImportFailure {
-  message?: string
-  issues?: { path: string; message: string }[]
 }
 
 export async function importLayout(file: File): Promise<void> {
   // The backend expects the file as plain text
-  const response = await fetch(
-    `${API_BASE_URL}/layouts?filename=${encodeURIComponent(file.name)}`,
-    { method: 'POST', body: await file.text() },
-  )
-  const body: unknown = await response.json().catch(() => ({}))
-  if (!response.ok) {
-    const { message, issues = [] } = body as ImportFailure
-    throw new Error(
-      [
-        message ?? `Import failed with status ${response.status}`,
-        ...issues.map((issue) => `${issue.path}: ${issue.message}`),
-      ].join('\n'),
-    )
-  }
+  await apiRequest(`/layouts?filename=${encodeURIComponent(file.name)}`, {
+    method: 'POST',
+    body: await file.text(),
+  })
 }

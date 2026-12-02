@@ -1,29 +1,4 @@
-// Layout file format (metres, top-down x/z, three.js is y-up).
-type Point = [number, number]
-
-/** A footprint rectangle: x/z is the min corner, width runs along x, depth along z. */
-export interface Rect {
-  x: number
-  z: number
-  width: number
-  depth: number
-}
-
-export interface LayoutFile {
-  name: string
-  outline: Point[]
-  unloading: { x: number; z: number }
-  /** Racks are listed in numbering order: the first one is bay 01. */
-  rows: {
-    id: string
-    racks: (Rect & {
-      bay: string
-      levels: number
-      /** Overrides the position count worked out from the depth. */
-      positions?: number
-    })[]
-  }[]
-}
+import type { LayoutFile } from '../services/layoutService.ts'
 
 // One location holds one EU pallet
 export const PALLET = { width: 0.8, depth: 1.2 }
@@ -44,7 +19,7 @@ export interface Box {
 }
 
 export interface Warehouse {
-  outline: Point[]
+  outline: LayoutFile['outline']
   unloading: { x: number; z: number }
   boxes: Record<Detail, Box[]>
   center: Vec3
