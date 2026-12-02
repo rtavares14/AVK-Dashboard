@@ -26,17 +26,15 @@ test('apiGet throws on non-2xx', async () => {
 test('apiRequest throws an ApiError with the server message and issues', async () => {
   vi.stubGlobal(
     'fetch',
-    vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(
-        Response.json(
-          {
-            message: 'bad',
-            issues: [{ path: 'rows.0', message: 'is missing' }],
-          },
-          { status: 400 },
-        ),
+    vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json(
+        {
+          message: 'bad',
+          issues: [{ path: 'rows.0', message: 'is missing' }],
+        },
+        { status: 400 },
       ),
+    ),
   )
   const error = await apiRequest('/x', { method: 'POST' }).catch((e) => e)
   expect(error).toBeInstanceOf(ApiError)
