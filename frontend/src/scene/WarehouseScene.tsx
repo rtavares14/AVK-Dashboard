@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from 'react'
+import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import {
   BoxGeometry,
@@ -17,10 +10,8 @@ import {
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { CameraController, resetView } from './CameraController.tsx'
 import { Racks3D } from './Racks3D.tsx'
-import { getFloorPlan } from '../services/floorplanService.ts'
 import {
   autoDetail,
-  parseLayout,
   type Box,
   type Detail,
   type Warehouse,
@@ -46,29 +37,7 @@ interface Hover {
   y: number
 }
 
-export function WarehouseScene() {
-  const [warehouse, setWarehouse] = useState<Warehouse | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    getFloorPlan()
-      .then((file) => setWarehouse(parseLayout(file)))
-      .catch((err: Error) => setError(err.message))
-  }, [])
-
-  if (!warehouse) {
-    return (
-      <p className="grid h-full place-items-center rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
-        {error
-          ? `Could not load the floor plan (${error}).`
-          : 'Loading floor plan…'}
-      </p>
-    )
-  }
-  return <Scene warehouse={warehouse} />
-}
-
-function Scene({ warehouse }: { warehouse: Warehouse }) {
+export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
   const controlsRef = useRef<MapControls>(null)
   const [mode, setMode] = useState<Detail | 'auto'>('auto')
   const [autoStep, setAutoStep] = useState<Detail>('racks')

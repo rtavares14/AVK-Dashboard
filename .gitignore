@@ -8,4 +8,8 @@ shell.nix
 .direnv/
 npins/
 
+# Local database file and AVK data files; these must never be committed
+backend/data/
+*.db
+
 .DS_Store

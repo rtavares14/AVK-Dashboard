@@ -1,5 +1,7 @@
+// Layout file format (metres, top-down x/z, three.js is y-up).
 type Point = [number, number]
 
+/** A footprint rectangle: x/z is the min corner, width runs along x, depth along z. */
 export interface Rect {
   x: number
   z: number
@@ -11,9 +13,15 @@ export interface LayoutFile {
   name: string
   outline: Point[]
   unloading: { x: number; z: number }
+  /** Racks are listed in numbering order: the first one is bay 01. */
   rows: {
     id: string
-    racks: (Rect & { bay: string; levels: number })[]
+    racks: (Rect & {
+      bay: string
+      levels: number
+      /** Overrides the position count worked out from the depth. */
+      positions?: number
+    })[]
   }[]
 }
 
@@ -23,7 +31,7 @@ const SLOT = 0.9 // pallet plus clearance along the rack
 const BEAM = 0.1
 /** Every rack is this tall; its levels share the height, so more levels means lower levels. */
 const RACK_HEIGHT = 6.25
-const LEVEL_GAP = 0.25
+const LEVEL_GAP = 0.25 // beam plus clearance above each pallet
 
 export type Detail = 'racks' | 'levels' | 'bins'
 export type Vec3 = [number, number, number]
@@ -50,7 +58,8 @@ export function parseLayout(file: LayoutFile): Warehouse {
     for (const rect of row.racks) {
       const { levels } = rect
       const rackId = `${row.id}-${rect.bay}`
-      const bins = Math.max(1, Math.round(rect.depth / SLOT))
+      // ponytail: racks run along z (bins line up along the depth), handle x-running racks if a layout ever has them
+      const bins = rect.positions ?? Math.max(1, Math.round(rect.depth / SLOT))
       const slot = rect.depth / bins
       const cx = rect.x + rect.width / 2
       const cz = rect.z + rect.depth / 2
