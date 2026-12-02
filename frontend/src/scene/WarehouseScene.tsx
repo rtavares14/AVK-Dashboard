@@ -5,7 +5,7 @@ import {
   EdgesGeometry,
   Shape,
   Vector2,
-  type OrthographicCamera,
+  OrthographicCamera,
 } from 'three'
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { CameraController, resetView } from './CameraController.tsx'
@@ -60,7 +60,8 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
   function zoom(factor: number) {
     const controls = controlsRef.current
     if (!controls) return
-    const camera = controls.object as OrthographicCamera
+    const camera = controls.object
+    if (!(camera instanceof OrthographicCamera)) return
     camera.zoom = Math.min(
       controls.maxZoom,
       Math.max(controls.minZoom, camera.zoom * factor),
@@ -205,11 +206,12 @@ function DetailTracker({
   controlsRef: RefObject<MapControls | null>
   onChange: (detail: Detail) => void
 }) {
-  const camera = useThree((state) => state.camera) as OrthographicCamera
+  const camera = useThree((state) => state.camera)
   const last = useRef<Detail | null>(null)
   useFrame(() => {
     const controls = controlsRef.current
     if (!controls) return
+    if (!(camera instanceof OrthographicCamera)) return
     const next = autoDetail(camera.zoom / controls.zoom0)
     if (next !== last.current) {
       last.current = next
