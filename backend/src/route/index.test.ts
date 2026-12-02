@@ -1,29 +1,24 @@
 import express from 'express'
 import { afterEach, expect, test } from 'vitest'
-import { openDatabase } from '../datalayer/database.ts'
-import { migrate } from '../datalayer/migrate.ts'
+import { openDatabase, runMigrations } from '../datalayer/database.ts'
 import { apiRoutes } from './index.ts'
 
-let closeDatabase: (() => Promise<void>) | undefined
+let closeDatabase: (() => void) | undefined
 
-afterEach(async () => {
+afterEach(() => {
   if (closeDatabase) {
-    await closeDatabase()
+    closeDatabase()
     closeDatabase = undefined
   }
 })
 
-test('GET /api/warehouse returns the overview', async () => {
-  const db = await openDatabase(':memory:')
-  await migrate(db)
+test('GET /api/import returns the overview', async () => {
+  const db = openDatabase(':memory:')
+  runMigrations(db)
 
-  closeDatabase = () =>
-    new Promise((resolve, reject) => {
-      db.close((error) => {
-        if (error) reject(error)
-        else resolve()
-      })
-    })
+  closeDatabase = () => {
+    db.$client.close()
+  }
 
   const server = express().use('/api', apiRoutes).listen(0)
   const address = server.address()
@@ -33,20 +28,17 @@ test('GET /api/warehouse returns the overview', async () => {
   }
 
   try {
-    const res = await fetch(`http://localhost:${address.port}/api/warehouse`)
+    const res = await fetch(`http://localhost:${address.port}/api/import`)
 
     expect(res.status).toBe(200)
 
     const responseText = await res.text()
 
-    console.log('HTTP status:', res.status)
-    console.log('Response body:', responseText)
-
     expect(JSON.parse(responseText)).toEqual({
       success: true,
       message: 'Warehouse data retrieved successfully.',
       data: {
-        warehouse: 'AVK Warehouse',
+        warehouseName: 'Warehouse',
         racks: 0,
         bins: 0,
         items: 0,

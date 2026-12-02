@@ -1,5 +1,4 @@
 import { Router } from 'express'
-import { warehouseRoutes } from './warehouseRoutes.ts'
 import { rackRoutes } from './rackRoutes.ts'
 import { forkLiftRoutes } from './forkLiftRoutes.ts'
 import { heatmapRoutes } from './heatmapRoute.ts'

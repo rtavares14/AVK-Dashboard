@@ -7,6 +7,7 @@ export interface ParsedExcelFile {
   data: Record<string, unknown>[]
 }
 
+// Method to parse XSLX-files (from Excel) into the buffer.
 export function parseExcelFile(
   buffer: Buffer,
   fileName: string,

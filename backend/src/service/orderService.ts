@@ -1,301 +1,275 @@
-import type { Database } from 'sqlite3'
+import { and, eq, isNull } from 'drizzle-orm'
+import type { AppDatabase } from '../datalayer/database.ts'
+import { items, orderLines, orders, stock } from '../datalayer/schema.ts'
 import type { ParsedExcelFile } from './excelParserService.ts'
-import { SQLiteImportService } from './sqliteImportService.ts'
 
 export interface WarehouseData {
-  bins: ParsedExcelFile
-  items: ParsedExcelFile
+  bins?: ParsedExcelFile
+  items?: ParsedExcelFile
   picks: ParsedExcelFile
 }
 
-export interface OrderProduct {
-  entryNo: number | null
-  itemNo: string
-  description: string | null
-  binCode: string | null
-  quantity: number
-}
-
-export interface OrderWithProducts {
-  id: number
+interface OrderGroup {
   orderNo: string
   pickDate: string | null
-  customerNo: string | null
-  products: OrderProduct[]
+  rows: Record<string, unknown>[]
 }
 
-interface OrderQueryRow {
-  orderId: number
-  orderNo: string | null
-  pickDate: string | null
-  customerNo: string | null
-  lineId: number | null
-  entryNo: number | null
-  itemNo: string | null
-  description: string | null
-  binCode: string | null
-  quantity: number | null
-}
-
-export function getOrders(db: Database): Promise<OrderWithProducts[]> {
-  return new Promise((resolve, reject) => {
-    const sql = `
-      SELECT
-        o.id AS orderId,
-        o.order_no AS orderNo,
-        o.pick_date AS pickDate,
-        o.customer_no AS customerNo,
-        ol.id AS lineId,
-        ol.entry_no AS entryNo,
-        ol.item_no AS itemNo,
-        i.description AS description,
-        ol.bin_code AS binCode,
-        ol.quantity AS quantity
-      FROM "Order" o
-             LEFT JOIN OrderLine ol
-                       ON ol.order_id = o.id
-             LEFT JOIN Item i
-                       ON i.item_no = ol.item_no
-      ORDER BY o.pick_date DESC, o.order_no, ol.id
-    `
-
-    db.all(sql, [], (error, rows: OrderQueryRow[]) => {
-      if (error) {
-        reject(error)
-        return
-      }
-
-      const orderMap = new Map<number, OrderWithProducts>()
-
-      for (const row of rows) {
-        let order = orderMap.get(row.orderId)
-
-        if (!order) {
-          order = {
-            id: row.orderId,
-            orderNo: row.orderNo ?? '',
-            pickDate: row.pickDate,
-            customerNo: row.customerNo,
-            products: [],
-          }
-
-          orderMap.set(row.orderId, order)
-        }
-
-        if (row.lineId !== null && row.itemNo !== null) {
-          order.products.push({
-            entryNo: row.entryNo,
-            itemNo: row.itemNo,
-            description: row.description,
-            binCode: row.binCode,
-            quantity: row.quantity ?? 0,
-          })
-        }
-      }
-
-      resolve(Array.from(orderMap.values()))
-    })
-  })
-}
-
-const importer = new SQLiteImportService()
-
-function runQuery(
-  db: Database,
-  sql: string,
-  values: unknown[] = [],
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    db.run(sql, values, (error) => {
-      if (error) reject(error)
-      else resolve()
-    })
-  })
-}
-
-function getOrderId(
-  db: Database,
-  orderNo: string,
-): Promise<number | undefined> {
-  return new Promise((resolve, reject) => {
-    db.get(
-      `SELECT id FROM "Order" WHERE order_no = ?`,
-      [orderNo],
-      (error, row: { id: number } | undefined) => {
-        if (error) reject(error)
-        else resolve(row?.id)
-      },
-    )
-  })
-}
-
-function insertOrder(
-  db: Database,
-  orderNo: string,
-  pickDate: string | null,
-): Promise<number> {
-  return new Promise((resolve, reject) => {
-    db.run(
-      `INSERT INTO "Order" (order_no, pick_date, customer_no)
-       VALUES (?, ?, NULL)`,
-      [orderNo, pickDate],
-      function (error) {
-        if (error) {
-          reject(error)
-        } else {
-          resolve(this.lastID)
-        }
-      },
-    )
-  })
-}
-
+//Confirm that all strings are safe for storing in the database.
 function toSafeString(value: unknown): string {
   if (typeof value === 'string') return value.trim()
+
   if (typeof value === 'number' || typeof value === 'bigint') {
     return String(value)
   }
+
   if (typeof value === 'boolean') return String(value)
+
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     return value.toISOString()
   }
+
   return ''
 }
 
+// Return the date of the pick.
 function toDate(value: unknown): string | null {
-  if (value === null || value === undefined || value === '') return null
+  if (value === null || value === undefined || value === '') {
+    return null
+  }
 
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return value.toISOString().slice(0, 10)
+    const year = value.getFullYear()
+    const month = String(value.getMonth() + 1).padStart(2, '0')
+    const day = String(value.getDate()).padStart(2, '0')
+
+    return `${year}-${month}-${day}`
   }
 
   const dateString = toSafeString(value)
   return dateString ? dateString.slice(0, 10) : null
 }
 
+function toNumber(value: unknown): number {
+  const number = Number(value ?? 0)
+  return Number.isFinite(number) ? number : 0
+}
+
+// Helper method to return entry number.
+function toEntryNo(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') {
+    return null
+  }
+
+  const number = Number(value)
+  return Number.isInteger(number) ? number : null
+}
+
+// Helper method to normalize the item number.
 function normalizeItemNo(value: unknown): string {
   return toSafeString(value)
 }
 
+// Main method to import warehouse data.
 export async function importWarehouseData(
-  db: Database,
+  db: AppDatabase,
   data: WarehouseData,
 ): Promise<number> {
-  return importer.withTransaction(db, async () => {
+  return db.transaction((tx) => {
     const itemMap = new Map<
       string,
-      { item_no: string; description: string | null }
+      { itemNo: string; description: string | null }
     >()
 
     function addItem(itemNoValue: unknown, descriptionValue?: unknown): void {
       const itemNo = normalizeItemNo(itemNoValue)
 
-      if (!itemNo) return
+      if (!itemNo) {
+        return // Cancel the method if no item number was found.
+      }
 
       const description = toSafeString(descriptionValue) || null
       const existing = itemMap.get(itemNo)
 
       if (!existing) {
-        itemMap.set(itemNo, {
-          item_no: itemNo,
-          description,
-        })
+        // Check if the item doesn't exist already.
+        itemMap.set(itemNo, { itemNo, description })
       } else if (!existing.description && description) {
         existing.description = description
       }
     }
 
-    // Import item numbers from the Items workbook.
-    for (const row of data.items.data) {
-      addItem(row['No.'], row['Description'])
+    // Store item data in the database.
+    if (data.items) {
+      for (const row of data.items.data) {
+        addItem(row['No.'], row['Description'])
+      }
     }
 
-    // Add item numbers from the Bin Contents workbook.
-    for (const row of data.bins.data) {
-      addItem(row['Item No.'])
+    // Store bin data in the database.
+    if (data.bins) {
+      for (const row of data.bins.data) {
+        addItem(row['Item No.'])
+      }
     }
 
-    // Add item numbers and descriptions from the Picks workbook.
+    // Store pick data in the database.
     for (const row of data.picks.data) {
       addItem(row['Item No.'], row['Description'])
     }
 
-    const itemRecords = Array.from(itemMap.values())
+    for (const item of itemMap.values()) {
+      tx.insert(items)
+        .values(item)
+        .onConflictDoUpdate({
+          target: items.itemNo,
+          set: {
+            description: item.description,
+          },
+        })
+        .run()
+    }
 
-    console.log('Unique items collected:', itemRecords.length)
+    let stockImported = 0
 
-    const itemsImported = await importer.importRecords(db, 'Item', itemRecords)
+    // Map the data from the bin XSLX-file.
+    if (data.bins) {
+      const stockRecords = data.bins.data
+        .map((row) => ({
+          binCode: toSafeString(row['Bin Code']),
+          itemNo: normalizeItemNo(row['Item No.']),
+          quantity: toNumber(row['Quantity (Base)']),
+        }))
+        .filter((row) => row.binCode !== '' && row.itemNo !== '')
 
-    const stockRecords = data.bins.data
-      .map((row) => ({
-        bin_code: toSafeString(row['Bin Code']),
-        item_no: normalizeItemNo(row['Item No.']),
-        quantity: Number(row['Quantity (Base)'] ?? 0),
-      }))
-      .filter((row) => row.bin_code !== '' && row.item_no !== '')
+      for (const record of stockRecords) {
+        tx.insert(stock)
+          .values(record)
+          .onConflictDoUpdate({
+            target: [stock.binCode, stock.itemNo],
+            set: {
+              quantity: record.quantity,
+            },
+          })
+          .run()
 
-    const stockImported = await importer.importRecords(
-      db,
-      'Stock',
-      stockRecords,
-    )
+        stockImported++
+      }
+    }
 
-    const orderGroups = new Map<string, Record<string, unknown>[]>()
+    const orderGroups = new Map<string, OrderGroup>()
 
+    // Add data from the pick to the array.
     for (const row of data.picks.data) {
       const orderNo = toSafeString(row['Source No.'])
       const zoneCode = toSafeString(row['Zone Code'])
 
-      if (!orderNo.startsWith('SO') || zoneCode !== 'PICK') {
+      if (!orderNo.startsWith('SO') || !['PICK', 'SHIP'].includes(zoneCode)) {
         continue
       }
 
-      if (!orderGroups.has(orderNo)) {
-        orderGroups.set(orderNo, [])
+      const pickDate = toDate(row['Registering Date'])
+      const groupKey = `${orderNo}\u0000${pickDate ?? ''}`
+
+      if (!orderGroups.has(groupKey)) {
+        orderGroups.set(groupKey, {
+          orderNo,
+          pickDate,
+          rows: [],
+        })
       }
 
-      orderGroups.get(orderNo)?.push(row)
+      orderGroups.get(groupKey)?.rows.push(row)
     }
 
     let ordersImported = 0
     let orderLinesImported = 0
 
-    for (const [orderNo, rows] of orderGroups) {
-      const pickDate = toDate(rows[0]?.['Registering Date'])
+    for (const group of orderGroups.values()) {
+      const existingOrder = tx
+        .select({ id: orders.id })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.orderNo, group.orderNo),
+            group.pickDate === null
+              ? isNull(orders.pickDate)
+              : eq(orders.pickDate, group.pickDate),
+          ),
+        )
+        .get()
 
-      let orderId = await getOrderId(db, orderNo)
+      let orderId = existingOrder?.id
 
       if (orderId === undefined) {
-        orderId = await insertOrder(db, orderNo, pickDate)
-      } else {
-        await runQuery(
-          db,
-          `UPDATE "Order"
-           SET pick_date = ?
-           WHERE id = ?`,
-          [pickDate, orderId],
-        )
+        tx.insert(orders)
+          .values({
+            orderNo: group.orderNo,
+            pickDate: group.pickDate,
+            customerNo: null,
+          })
+          .onConflictDoNothing()
+          .run()
+
+        const insertedOrder = tx
+          .select({ id: orders.id })
+          .from(orders)
+          .where(
+            and(
+              eq(orders.orderNo, group.orderNo),
+              group.pickDate === null
+                ? isNull(orders.pickDate)
+                : eq(orders.pickDate, group.pickDate),
+            ),
+          )
+          .get()
+
+        if (!insertedOrder) {
+          throw new Error(
+            `Could not find or create order ${group.orderNo} (${group.pickDate ?? 'no date'}).`,
+          )
+        }
+
+        orderId = insertedOrder.id
       }
 
       ordersImported++
 
-      const lineRecords = rows
-        .map((row) => ({
-          order_id: orderId,
-          entry_no: row['Entry No.'] ?? null,
-          item_no: normalizeItemNo(row['Item No.']),
-          bin_code: toSafeString(row['Bin Code']) || null,
-          quantity: Number(row['Quantity'] ?? 0),
-        }))
-        .filter((row) => row.item_no !== '')
+      for (const row of group.rows) {
+        const itemNo = normalizeItemNo(row['Item No.'])
 
-      orderLinesImported += await importer.importRecords(
-        db,
-        'OrderLine',
-        lineRecords,
-      )
+        if (!itemNo) continue
+
+        const entryNo = toEntryNo(row['Entry No.'])
+        const line = {
+          orderId,
+          entryNo,
+          itemNo,
+          binCode: toSafeString(row['Bin Code']) || null,
+          quantity: Math.abs(toNumber(row['Quantity'])),
+        }
+
+        if (entryNo === null) {
+          tx.insert(orderLines).values(line).run()
+        } else {
+          tx.insert(orderLines)
+            .values(line)
+            .onConflictDoUpdate({
+              target: orderLines.entryNo,
+              set: {
+                orderId: line.orderId,
+                itemNo: line.itemNo,
+                binCode: line.binCode,
+                quantity: line.quantity,
+              },
+            })
+            .run()
+        }
+
+        orderLinesImported++
+      }
     }
 
-    return itemsImported + stockImported + ordersImported + orderLinesImported
+    return itemMap.size + stockImported + ordersImported + orderLinesImported
   })
 }
