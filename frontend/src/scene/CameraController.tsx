@@ -1,8 +1,8 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { OrthographicCamera, Vector3 } from 'three'
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js'
-import type { Vec3 } from './floorPlan.ts'
+import { autoDetail, type Detail, type Vec3 } from './floorPlan.ts'
 
 interface Props {
   target: Vec3
@@ -75,6 +75,29 @@ export function CameraController({ target, size, controlsRef }: Props) {
     if (controlsRef.current?.update()) invalidate()
   })
 
+  return null
+}
+
+// Reports the auto detail level whenever the zoom crosses a threshold.
+export function DetailTracker({
+  controlsRef,
+  onChange,
+}: {
+  controlsRef: RefObject<MapControls | null>
+  onChange: (detail: Detail) => void
+}) {
+  const camera = useThree((state) => state.camera)
+  const last = useRef<Detail | null>(null)
+  useFrame(() => {
+    const controls = controlsRef.current
+    if (!controls) return
+    if (!(camera instanceof OrthographicCamera)) return
+    const next = autoDetail(camera.zoom / controls.zoom0)
+    if (next !== last.current) {
+      last.current = next
+      onChange(next)
+    }
+  })
   return null
 }
 

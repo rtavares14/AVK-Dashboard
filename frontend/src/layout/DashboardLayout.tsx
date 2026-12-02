@@ -1,42 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
-import { DashboardHeader, LayoutTabs } from './DashboardHeader.tsx'
+import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
-import { WarehouseScene } from '../scene/WarehouseScene.tsx'
-import { parseLayout, type LayoutFile } from '../scene/floorPlan.ts'
-import { getLayout, importLayout } from '../services/layoutService.ts'
-
-function errorText(error: unknown) {
-  return error instanceof Error ? error.message : String(error)
-}
+import { ImportLayoutButton } from '../features/layoutImport/ImportLayoutButton.tsx'
+import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
+import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
+import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
 
 export function DashboardLayout() {
-  const [layout, setLayout] = useState<LayoutFile | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const warehouse = useMemo(
-    () => (layout ? parseLayout(layout) : null),
-    [layout],
-  )
-
-  useEffect(() => {
-    getLayout().then(setLayout, (loadError: unknown) =>
-      setError(`Could not load the warehouse layout. ${errorText(loadError)}`),
-    )
-  }, [])
-
-  async function handleImport(file: File) {
-    setError(null)
-    try {
-      await importLayout(file)
-      setLayout(await getLayout())
-    } catch (importError) {
-      setError(errorText(importError))
-    }
-  }
+  const { layout, error, importFile } = useWarehouseLayout()
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
       <DashboardHeader />
-      <LayoutTabs onImport={(file) => void handleImport(file)} />
+      <div className="flex h-16 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-6">
+        <ScenarioTabs />
+        <ImportLayoutButton onImport={(file) => void importFile(file)} />
+      </div>
       {error && (
         <p
           role="alert"
@@ -56,15 +34,7 @@ export function DashboardLayout() {
           className="h-[70vh] lg:h-auto"
         >
           <div className="mt-4 min-h-0 flex-1">
-            {warehouse ? (
-              <WarehouseScene warehouse={warehouse} />
-            ) : (
-              !error && (
-                <p className="text-sm text-slate-500">
-                  No layout has been imported yet. Use "Import layout file".
-                </p>
-              )
-            )}
+            <WarehouseView layout={layout} />
           </div>
         </Panel>
         <Panel title="Orders" />
