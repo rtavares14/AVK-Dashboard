@@ -88,7 +88,17 @@ function formatDate(date: string): string {
 
 async function loadOrdersFromApi(): Promise<Order[]> {
   const response = await fetch('/api/import/orders')
-  const result: unknown = await response.json()
+  const responseText = await response.text()
+
+  let result: unknown
+
+  try {
+    result = JSON.parse(responseText)
+  } catch {
+    throw new Error(
+      `Orders API returned non-JSON data (HTTP ${response.status}): ${responseText.slice(0, 300)}`,
+    )
+  }
 
   if (!isOrdersResponse(result)) {
     throw new Error('The backend returned an invalid orders response.')
@@ -213,29 +223,14 @@ export function OrderLayout() {
 
     setMessage('')
 
-    if (files.length !== 3) {
-      setMessage('Please select all three Excel files.')
-      setMessageType('error')
-      event.target.value = ''
-      return
-    }
+    const selectedFiles = Array.from(files)
 
-    const expectedFiles = [
-      'Bin Contents List.xlsx',
-      'Items - LNS and value class.xlsx',
-      'Picks 16-11..20-11.xlsx',
-    ]
-
-    const selectedNames = Array.from(files).map((file) => file.name)
-
-    const invalidFile = expectedFiles.some(
-      (expectedName) => !selectedNames.includes(expectedName),
+    const invalidFiles = selectedFiles.filter(
+      (file) => !file.name.toLowerCase().endsWith('.xlsx'),
     )
 
-    if (invalidFile) {
-      setMessage(
-        'Please select the three expected Excel files with their original filenames.',
-      )
+    if (invalidFiles.length > 0) {
+      setMessage('Please select valid .xlsx Excel files.')
       setMessageType('error')
       event.target.value = ''
       return
@@ -243,7 +238,7 @@ export function OrderLayout() {
 
     const formData = new FormData()
 
-    Array.from(files).forEach((file) => {
+    selectedFiles.forEach((file) => {
       formData.append('files', file)
     })
 
@@ -283,12 +278,10 @@ export function OrderLayout() {
 
       await fetchOrders()
 
-      setMessage(
-        `${parsedResult.message} Rows imported: ${parsedResult.rowsImported ?? 0}`,
-      )
-      setMessageType('success')
+      setMessage('')
     } catch (error) {
       console.error('Excel upload error:', error)
+
       setMessage(
         error instanceof Error
           ? error.message
@@ -452,12 +445,6 @@ export function OrderLayout() {
 
       {!loadingOrders && selectedDate && selectedOrders.length === 0 && (
         <p className="text-sm text-slate-500">No orders found for this date.</p>
-      )}
-
-      {!loadingOrders && availableDates.length === 0 && (
-        <p className="text-sm text-slate-500">
-          No order dates are available. Import the Excel files to get started.
-        </p>
       )}
     </div>
   )

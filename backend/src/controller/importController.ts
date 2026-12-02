@@ -1,18 +1,69 @@
 import type { Request, Response } from 'express'
+import { importWarehouseData } from '../service/orderService.ts'
+import { getOrders } from '../datalayer/orderStore.ts'
+import {
+  parseExcelFile,
+  type ParsedExcelFile,
+} from '../service/excelParserService.ts'
+import { findWarehouseOverview } from '../datalayer/warehouseStore.ts'
 import { getDatabase } from '../datalayer/database.ts'
-import { parseExcelFile } from '../service/excelParserService.ts'
-import { importWarehouseData, getOrders } from '../service/orderService.ts'
-import { getWarehouseOverview } from '../service/warehouseService.ts'
 
-const EXPECTED_FILES = {
-  bins: 'Bin Contents List.xlsx',
-  items: 'Items - LNS and value class.xlsx',
-  picks: 'Picks 16-11..20-11.xlsx',
+type ExcelFileType = 'bins' | 'items' | 'picks'
+
+const REQUIRED_COLUMNS: Record<ExcelFileType, string[]> = {
+  picks: [
+    'Registering Date',
+    'Entry Type',
+    'Location Code',
+    'Zone Code',
+    'Bin Code',
+    'Item No.',
+    'Description',
+    'Quantity',
+    'Source No.',
+    'Entry No.',
+  ],
+  items: ['No.', 'Description', 'Inventory', 'Value Class'],
+  bins: [
+    'Location Code',
+    'Zone Code',
+    'Bin Code',
+    'Item No.',
+    'Quantity (Base)',
+  ],
 }
 
-export async function getWarehouseDataController(req: Request, res: Response) {
+function identifyExcelFile(file: ParsedExcelFile): ExcelFileType | null {
+  if (file.data.length === 0) {
+    return null
+  }
+
+  const columns = Object.keys(file.data[0])
+
+  const hasColumns = (fileType: ExcelFileType) =>
+    REQUIRED_COLUMNS[fileType].every((column) => columns.includes(column))
+
+  // Check if the pick XSLX-file has all columns correctly.
+  if (hasColumns('picks')) {
+    return 'picks'
+  }
+
+  // Check if the items XSLX-file has all columns correctly.
+  if (hasColumns('items')) {
+    return 'items'
+  }
+
+  // Check if the bins XSLX-file has all columns correctly.
+  if (hasColumns('bins')) {
+    return 'bins'
+  }
+
+  return null
+}
+
+export async function getWarehouseDataController(_req: Request, res: Response) {
   try {
-    const data = await getWarehouseOverview()
+    const data = findWarehouseOverview()
 
     return res.status(200).json({
       success: true,
@@ -32,10 +83,9 @@ export async function getWarehouseDataController(req: Request, res: Response) {
   }
 }
 
-export async function getOrdersController(req: Request, res: Response) {
+export async function getOrdersController(_req: Request, res: Response) {
   try {
-    const db = getDatabase()
-    const orders = await getOrders(db)
+    const orders = getOrders()
 
     return res.status(200).json({
       success: true,
@@ -53,6 +103,23 @@ export async function getOrdersController(req: Request, res: Response) {
   }
 }
 
+function validateExcelColumns(
+  file: ParsedExcelFile,
+  fileType: ExcelFileType,
+): void {
+  const columns = Object.keys(file.data[0] ?? {})
+  const missingColumns = REQUIRED_COLUMNS[fileType].filter(
+    (column) => !columns.includes(column),
+  )
+
+  if (missingColumns.length > 0) {
+    //If a missing column is found, return an error.
+    throw new Error(
+      `${file.fileName} is missing required columns: ${missingColumns.join(', ')}`,
+    )
+  }
+}
+
 export async function uploadWarehouseFilesController(
   req: Request,
   res: Response,
@@ -60,47 +127,66 @@ export async function uploadWarehouseFilesController(
   try {
     const uploadedFiles = req.files
 
-    if (!Array.isArray(uploadedFiles) || uploadedFiles.length !== 3) {
+    if (!Array.isArray(uploadedFiles) || uploadedFiles.length === 0) {
+      // If no file is found, return an 400 error.
       return res.status(400).json({
         success: false,
-        message: 'Please upload all three Excel files.',
+        message: 'Please upload at least one XSLX-file.',
       })
     }
 
-    const files = uploadedFiles
+    const filesByType: Partial<Record<ExcelFileType, ParsedExcelFile>> = {}
 
-    const findFile = (fileName: string) =>
-      files.find((file) => file.originalname === fileName)
+    for (const uploadedFile of uploadedFiles) {
+      if (!uploadedFile.originalname.toLowerCase().endsWith('.xlsx')) {
+        // If a file is uploaded that is not an XSLX, return an 400 error.
+        return res.status(400).json({
+          success: false,
+          message: `${uploadedFile.originalname} is not an .xlsx file.`,
+        })
+      }
 
-    const binsFile = findFile(EXPECTED_FILES.bins)
-    const itemsFile = findFile(EXPECTED_FILES.items)
-    const picksFile = findFile(EXPECTED_FILES.picks)
+      const parsedFile = parseExcelFile(
+        uploadedFile.buffer,
+        uploadedFile.originalname,
+      )
 
-    if (!binsFile || !itemsFile || !picksFile) {
-      return res.status(400).json({
-        success: false,
-        message: 'One or more uploaded files have an unexpected filename.',
-      })
+      const fileType = identifyExcelFile(parsedFile)
+
+      if (!fileType) {
+        // If an XSLX-file does not have the correct column headers, throw an 400 error.
+        return res.status(400).json({
+          success: false,
+          message: `Could not identify ${uploadedFile.originalname}. Check that its column headers match the expected Picks, Items, or Bin Contents format.`,
+        })
+      }
+
+      validateExcelColumns(parsedFile, fileType)
+
+      filesByType[fileType] = parsedFile
     }
 
-    // parseExcelFile is synchronous, so Promise.all is unnecessary.
-    const bins = parseExcelFile(binsFile.buffer, binsFile.originalname)
-
-    const items = parseExcelFile(itemsFile.buffer, itemsFile.originalname)
-
-    const picks = parseExcelFile(picksFile.buffer, picksFile.originalname)
+    if (!filesByType.picks) {
+      return res.status(400).json({
+        success: false,
+        message: 'A Picks file is required for every import.',
+      })
+    }
 
     const db = getDatabase()
 
     const rowsImported = await importWarehouseData(db, {
-      bins,
-      items,
-      picks,
+      bins: filesByType.bins,
+      items: filesByType.items,
+      picks: filesByType.picks,
     })
 
+    const importedTypes = Object.keys(filesByType).join(', ')
+
     return res.status(200).json({
+      // If everything goes well, return a 200 code.
       success: true,
-      message: 'Excel files imported into SQLite successfully.',
+      message: `Excel files imported successfully. Imported file types: ${importedTypes}.`,
       rowsImported,
     })
   } catch (error) {
