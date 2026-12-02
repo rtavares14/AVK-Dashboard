@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  autoDetail,
-  parseLayout,
-  PALLET,
-  type LayoutFile,
-} from './floorPlan.ts'
+import type { LayoutFile } from '../services/layoutService.ts'
+import { autoDetail, parseLayout, PALLET } from './floorPlan.ts'
 
 // Two racks along z (like the Radeweg rows): a 3-pallet, 5-level bay and a 4-pallet, 3-level bay, listed 01 first.
 const file: LayoutFile = {
@@ -62,6 +58,25 @@ describe('parseLayout', () => {
     )
     const top = levelOf('A-02-x-3')
     expect(top.position[1] + top.size[1] / 2).toBeLessThanOrEqual(a02.size[1])
+  })
+
+  it('uses a given position count', () => {
+    const [rack] = file.rows[0].racks
+    const { bins } = parseLayout({
+      ...file,
+      rows: [
+        {
+          id: 'B',
+          racks: [{ ...rack, levels: 2, positions: 2 }],
+        },
+      ],
+    }).boxes
+    expect(bins.map((b) => b.id)).toEqual([
+      'B-01-1-1',
+      'B-01-2-1',
+      'B-01-1-2',
+      'B-01-2-2',
+    ])
   })
 
   it('stacks levels upward from level 1 at the bottom', () => {

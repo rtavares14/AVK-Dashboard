@@ -1,8 +1,12 @@
 import cors from 'cors'
 import express from 'express'
 import { config } from './config/config.ts'
+import { openDatabase, runMigrations } from './datalayer/database.ts'
 import { requestLogger } from './middleware/requestLogger.ts'
 import { apiRoutes } from './route/index.ts'
+
+const db = openDatabase(config.databasePath)
+runMigrations(db)
 
 const app = express()
 
