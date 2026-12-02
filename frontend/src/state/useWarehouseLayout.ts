@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
-import type { LayoutFile } from '../scene/floorPlan.ts'
-import { getLayout, importLayout } from '../services/layoutService.ts'
+import {
+  getLayout,
+  importLayout,
+  type LayoutFile,
+} from '../services/layoutService.ts'
 
 function errorText(error: unknown) {
   return error instanceof Error ? error.message : String(error)

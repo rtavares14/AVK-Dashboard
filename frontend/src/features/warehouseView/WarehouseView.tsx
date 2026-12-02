@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { WarehouseScene } from '../../scene/WarehouseScene.tsx'
-import { parseLayout, type LayoutFile } from '../../scene/floorPlan.ts'
+import { parseLayout } from '../../scene/floorPlan.ts'
+import type { LayoutFile } from '../../services/layoutService.ts'
 
 // undefined means the layout is still loading
 export function WarehouseView({

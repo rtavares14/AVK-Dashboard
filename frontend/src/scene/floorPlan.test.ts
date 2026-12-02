@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  autoDetail,
-  parseLayout,
-  PALLET,
-  type LayoutFile,
-} from './floorPlan.ts'
+import type { LayoutFile } from '../services/layoutService.ts'
+import { autoDetail, parseLayout, PALLET } from './floorPlan.ts'
 
 // Two racks along z (like the Radeweg rows): a 3-pallet, 5-level bay and a 4-pallet, 3-level bay, listed 01 first.
 const file: LayoutFile = {
