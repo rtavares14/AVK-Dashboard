@@ -1,26 +1,4 @@
-import json from './floorPlan.json'
-
-// Layout file format (metres, top-down x/z, three.js is y-up).
-type Point = [number, number]
-
-/** A footprint rectangle: x/z is the min corner, width runs along x, depth along z. */
-export interface Rect {
-  x: number
-  z: number
-  width: number
-  depth: number
-}
-
-export interface LayoutFile {
-  name: string
-  outline: Point[]
-  unloading: { x: number; z: number }
-  /** Racks are listed in numbering order: the first one is bay 01. */
-  rows: {
-    id: string
-    racks: (Rect & { bay: string; levels: number })[]
-  }[]
-}
+import type { LayoutFile } from '../services/layoutService.ts'
 
 // One location holds one EU pallet
 export const PALLET = { width: 0.8, depth: 1.2 }
@@ -41,7 +19,7 @@ export interface Box {
 }
 
 export interface Warehouse {
-  outline: Point[]
+  outline: LayoutFile['outline']
   unloading: { x: number; z: number }
   boxes: Record<Detail, Box[]>
   center: Vec3
@@ -56,7 +34,7 @@ export function parseLayout(file: LayoutFile): Warehouse {
       const { levels } = rect
       const rackId = `${row.id}-${rect.bay}`
       // ponytail: racks run along z (bins line up along the depth), handle x-running racks if a layout ever has them
-      const bins = Math.max(1, Math.round(rect.depth / SLOT))
+      const bins = rect.positions ?? Math.max(1, Math.round(rect.depth / SLOT))
       const slot = rect.depth / bins
       const cx = rect.x + rect.width / 2
       const cz = rect.z + rect.depth / 2
@@ -114,6 +92,3 @@ export function autoDetail(relativeZoom: number): Detail {
   if (relativeZoom >= 1.8) return 'levels'
   return 'racks'
 }
-
-// ponytail: bundled file, swap for a backend fetch once the layout import exists
-export const warehouse = parseLayout(json as LayoutFile)

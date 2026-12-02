@@ -2,9 +2,7 @@
   "version": "7",
   "dialect": "sqlite",
   "id": "1360685a-3850-46c0-b703-0cbc906955f3",
-  "prevIds": [
-    "00000000-0000-0000-0000-000000000000"
-  ],
+  "prevIds": ["00000000-0000-0000-0000-000000000000"],
   "ddl": [
     {
       "name": "Aisle",
@@ -825,13 +823,9 @@
     {
       "table": "Aisle",
       "name": "fk_Aisle_layout_id_Layout_id_fk",
-      "columns": [
-        "layout_id"
-      ],
+      "columns": ["layout_id"],
       "tableTo": "Layout",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -840,13 +834,9 @@
     {
       "table": "Bin",
       "name": "fk_Bin_layout_id_Layout_id_fk",
-      "columns": [
-        "layout_id"
-      ],
+      "columns": ["layout_id"],
       "tableTo": "Layout",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -855,15 +845,9 @@
     {
       "table": "Bin",
       "name": "fk_Bin_layout_id_rack_code_Rack_layout_id_code_fk",
-      "columns": [
-        "layout_id",
-        "rack_code"
-      ],
+      "columns": ["layout_id", "rack_code"],
       "tableTo": "Rack",
-      "columnsTo": [
-        "layout_id",
-        "code"
-      ],
+      "columnsTo": ["layout_id", "code"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -872,13 +856,9 @@
     {
       "table": "Layout",
       "name": "fk_Layout_warehouse_id_Warehouse_id_fk",
-      "columns": [
-        "warehouse_id"
-      ],
+      "columns": ["warehouse_id"],
       "tableTo": "Warehouse",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -887,13 +867,9 @@
     {
       "table": "OrderLine",
       "name": "fk_OrderLine_order_id_Order_id_fk",
-      "columns": [
-        "order_id"
-      ],
+      "columns": ["order_id"],
       "tableTo": "Order",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -902,13 +878,9 @@
     {
       "table": "OrderLine",
       "name": "fk_OrderLine_item_no_Item_item_no_fk",
-      "columns": [
-        "item_no"
-      ],
+      "columns": ["item_no"],
       "tableTo": "Item",
-      "columnsTo": [
-        "item_no"
-      ],
+      "columnsTo": ["item_no"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -917,13 +889,9 @@
     {
       "table": "Rack",
       "name": "fk_Rack_layout_id_Layout_id_fk",
-      "columns": [
-        "layout_id"
-      ],
+      "columns": ["layout_id"],
       "tableTo": "Layout",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -932,15 +900,9 @@
     {
       "table": "Rack",
       "name": "fk_Rack_layout_id_row_code_Row_layout_id_code_fk",
-      "columns": [
-        "layout_id",
-        "row_code"
-      ],
+      "columns": ["layout_id", "row_code"],
       "tableTo": "Row",
-      "columnsTo": [
-        "layout_id",
-        "code"
-      ],
+      "columnsTo": ["layout_id", "code"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -949,13 +911,9 @@
     {
       "table": "Row",
       "name": "fk_Row_layout_id_Layout_id_fk",
-      "columns": [
-        "layout_id"
-      ],
+      "columns": ["layout_id"],
       "tableTo": "Layout",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -964,15 +922,9 @@
     {
       "table": "Row",
       "name": "fk_Row_layout_id_aisle_code_Aisle_layout_id_code_fk",
-      "columns": [
-        "layout_id",
-        "aisle_code"
-      ],
+      "columns": ["layout_id", "aisle_code"],
       "tableTo": "Aisle",
-      "columnsTo": [
-        "layout_id",
-        "code"
-      ],
+      "columnsTo": ["layout_id", "code"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -981,13 +933,9 @@
     {
       "table": "ScenarioMove",
       "name": "fk_ScenarioMove_scenario_id_Scenario_id_fk",
-      "columns": [
-        "scenario_id"
-      ],
+      "columns": ["scenario_id"],
       "tableTo": "Scenario",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -996,13 +944,9 @@
     {
       "table": "ScenarioMove",
       "name": "fk_ScenarioMove_item_no_Item_item_no_fk",
-      "columns": [
-        "item_no"
-      ],
+      "columns": ["item_no"],
       "tableTo": "Item",
-      "columnsTo": [
-        "item_no"
-      ],
+      "columnsTo": ["item_no"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -1011,13 +955,9 @@
     {
       "table": "Scenario",
       "name": "fk_Scenario_layout_id_Layout_id_fk",
-      "columns": [
-        "layout_id"
-      ],
+      "columns": ["layout_id"],
       "tableTo": "Layout",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -1026,13 +966,9 @@
     {
       "table": "Stock",
       "name": "fk_Stock_item_no_Item_item_no_fk",
-      "columns": [
-        "item_no"
-      ],
+      "columns": ["item_no"],
       "tableTo": "Item",
-      "columnsTo": [
-        "item_no"
-      ],
+      "columnsTo": ["item_no"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "nameExplicit": false,
@@ -1041,168 +977,126 @@
     {
       "table": "Aisle",
       "name": "Aisle_pk",
-      "columns": [
-        "layout_id",
-        "code"
-      ],
+      "columns": ["layout_id", "code"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "Bin",
       "name": "Bin_pk",
-      "columns": [
-        "layout_id",
-        "code"
-      ],
+      "columns": ["layout_id", "code"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "Rack",
       "name": "Rack_pk",
-      "columns": [
-        "layout_id",
-        "code"
-      ],
+      "columns": ["layout_id", "code"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "Row",
       "name": "Row_pk",
-      "columns": [
-        "layout_id",
-        "code"
-      ],
+      "columns": ["layout_id", "code"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "Stock",
       "name": "Stock_pk",
-      "columns": [
-        "bin_code",
-        "item_no"
-      ],
+      "columns": ["bin_code", "item_no"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "DataImport",
       "name": "DataImport_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "Item",
       "name": "Item_pk",
-      "columns": [
-        "item_no"
-      ],
+      "columns": ["item_no"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "Layout",
       "name": "Layout_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "OrderLine",
       "name": "OrderLine_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "Order",
       "name": "Order_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "ScenarioMove",
       "name": "ScenarioMove_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "Scenario",
       "name": "Scenario_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "Settings",
       "name": "Settings_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "Warehouse",
       "name": "Warehouse_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "Order",
       "name": "Order_order_no_pick_date_unique",
-      "columns": [
-        "order_no",
-        "pick_date"
-      ],
+      "columns": ["order_no", "pick_date"],
       "nameExplicit": false,
       "entityType": "uniques"
     },
     {
       "table": "Layout",
       "name": "Layout_name_unique",
-      "columns": [
-        "name"
-      ],
+      "columns": ["name"],
       "nameExplicit": false,
       "entityType": "uniques"
     },
     {
       "table": "OrderLine",
       "name": "OrderLine_entry_no_unique",
-      "columns": [
-        "entry_no"
-      ],
+      "columns": ["entry_no"],
       "nameExplicit": false,
       "entityType": "uniques"
     },
     {
       "table": "Scenario",
       "name": "Scenario_name_unique",
-      "columns": [
-        "name"
-      ],
+      "columns": ["name"],
       "nameExplicit": false,
       "entityType": "uniques"
     }
