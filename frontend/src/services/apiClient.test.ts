@@ -1,5 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { apiDelete, apiGet, apiPost, apiPut, apiRequest } from './apiClient.ts'
+import {
+  ApiError,
+  apiDelete,
+  apiGet,
+  apiPost,
+  apiPut,
+  apiRequest,
+} from './apiClient.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -16,16 +23,26 @@ test('apiGet throws on non-2xx', async () => {
   await expect(apiGet('/x')).rejects.toThrow('status 500')
 })
 
-test('apiRequest attaches status and body to the error', async () => {
+test('apiRequest throws an ApiError with the server message and issues', async () => {
   vi.stubGlobal(
     'fetch',
     vi
       .fn<typeof fetch>()
-      .mockResolvedValue(Response.json({ message: 'bad' }, { status: 400 })),
+      .mockResolvedValue(
+        Response.json(
+          {
+            message: 'bad',
+            issues: [{ path: 'rows.0', message: 'is missing' }],
+          },
+          { status: 400 },
+        ),
+      ),
   )
-  await expect(apiRequest('/x', { method: 'POST' })).rejects.toMatchObject({
+  const error = await apiRequest('/x', { method: 'POST' }).catch((e) => e)
+  expect(error).toBeInstanceOf(ApiError)
+  expect(error).toMatchObject({
     status: 400,
-    body: { message: 'bad' },
+    message: 'bad\nrows.0: is missing',
   })
 })
 
