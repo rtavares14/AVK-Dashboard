@@ -17,18 +17,11 @@ interface Props {
   boxes: Box[]
   /** Colour per location ID. Defaults to neutral; the stock API plugs in here later. */
   colorOf?: (id: string) => ColorRepresentation
-  onHover?: (box: Box | null, event?: ThreeEvent<PointerEvent>) => void
-  /** Below 1 draws the boxes see-through, for context around a filter. */
-  opacity?: number
+  onHover: (box: Box | null, event?: ThreeEvent<PointerEvent>) => void
 }
 
 // All boxes of one detail level as a single instanced mesh plus one merged outline, so ~2k locations stay at 2 draw calls.
-export function Racks3D({
-  boxes,
-  colorOf = neutral,
-  onHover,
-  opacity = 1,
-}: Props) {
+export function Racks3D({ boxes, colorOf = neutral, onHover }: Props) {
   const ref = useRef<InstancedMesh>(null)
   const outline = useMemo(() => outlineGeometry(boxes), [boxes])
   useEffect(() => () => outline.dispose(), [outline])
@@ -55,29 +48,17 @@ export function Racks3D({
       <instancedMesh
         ref={ref}
         args={[undefined, undefined, boxes.length]}
-        onPointerMove={
-          onHover &&
-          ((e) => {
-            e.stopPropagation()
-            onHover(e.instanceId === undefined ? null : boxes[e.instanceId], e)
-          })
-        }
-        onPointerOut={onHover && (() => onHover(null))}
+        onPointerMove={(e) => {
+          e.stopPropagation()
+          onHover(e.instanceId === undefined ? null : boxes[e.instanceId], e)
+        }}
+        onPointerOut={() => onHover(null)}
       >
         <boxGeometry />
-        <meshLambertMaterial
-          transparent={opacity < 1}
-          opacity={opacity}
-          // See-through boxes must not hide the solid ones behind them.
-          depthWrite={opacity === 1}
-        />
+        <meshLambertMaterial />
       </instancedMesh>
       <lineSegments geometry={outline}>
-        <lineBasicMaterial
-          color="#0d1430"
-          transparent
-          opacity={0.3 * opacity}
-        />
+        <lineBasicMaterial color="#0d1430" transparent opacity={0.3} />
       </lineSegments>
     </>
   )
