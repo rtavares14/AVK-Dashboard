@@ -36,8 +36,5 @@
     "oxlint-tsgolint": "^7.0.2008",
     "prettier": "^3.10.1",
     "vitest": "^5.1.1"
-  },
-  "allowScripts": {
-    "sqlite3@6.0.1": true
   }
 }

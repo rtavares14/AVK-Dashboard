@@ -1,11 +1,9 @@
 import type { Request, Response } from 'express'
 import { importWarehouseData } from '../service/orderService.ts'
-import { getOrders } from '../datalayer/orderStore.ts'
 import {
   parseExcelFile,
   type ParsedExcelFile,
 } from '../service/excelParserService.ts'
-import { findWarehouseOverview } from '../datalayer/warehouseStore.ts'
 import { getDatabase } from '../datalayer/database.ts'
 
 type ExcelFileType = 'bins' | 'items' | 'picks'
@@ -23,7 +21,7 @@ const REQUIRED_COLUMNS: Record<ExcelFileType, string[]> = {
     'Source No.',
     'Entry No.',
   ],
-  items: ['No.', 'Description', 'Inventory', 'Value Class'],
+  items: ['No.', 'Inventory', 'Value Class'],
   bins: [
     'Location Code',
     'Zone Code',
@@ -59,48 +57,6 @@ function identifyExcelFile(file: ParsedExcelFile): ExcelFileType | null {
   }
 
   return null
-}
-
-export async function getWarehouseDataController(_req: Request, res: Response) {
-  try {
-    const data = findWarehouseOverview()
-
-    return res.status(200).json({
-      success: true,
-      message: 'Warehouse data retrieved successfully.',
-      data,
-    })
-  } catch (error) {
-    console.error('Warehouse data retrieval error:', error)
-
-    return res.status(500).json({
-      success: false,
-      message:
-        error instanceof Error
-          ? error.message
-          : 'Failed to retrieve warehouse data.',
-    })
-  }
-}
-
-export async function getOrdersController(_req: Request, res: Response) {
-  try {
-    const orders = getOrders()
-
-    return res.status(200).json({
-      success: true,
-      message: 'Orders retrieved successfully.',
-      data: orders,
-    })
-  } catch (error) {
-    console.error('Order retrieval error:', error)
-
-    return res.status(500).json({
-      success: false,
-      message:
-        error instanceof Error ? error.message : 'Failed to retrieve orders.',
-    })
-  }
 }
 
 function validateExcelColumns(
@@ -173,9 +129,7 @@ export async function uploadWarehouseFilesController(
       })
     }
 
-    const db = getDatabase()
-
-    const rowsImported = await importWarehouseData(db, {
+    const rowsImported = await importWarehouseData(getDatabase(), {
       bins: filesByType.bins,
       items: filesByType.items,
       picks: filesByType.picks,

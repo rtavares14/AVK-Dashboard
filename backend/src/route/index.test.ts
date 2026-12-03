@@ -1,26 +1,12 @@
 import express from 'express'
-import { afterEach, expect, test } from 'vitest'
-import { openDatabase, runMigrations } from '../datalayer/database.ts'
+import { expect, test } from 'vitest'
 import { apiRoutes } from './index.ts'
 
-let closeDatabase: (() => void) | undefined
+test('POST /api/import/upload returns an error when no files are uploaded', async () => {
+  const app = express()
+  app.use('/api', apiRoutes)
 
-afterEach(() => {
-  if (closeDatabase) {
-    closeDatabase()
-    closeDatabase = undefined
-  }
-})
-
-test('GET /api/import returns the overview', async () => {
-  const db = openDatabase(':memory:')
-  runMigrations(db)
-
-  closeDatabase = () => {
-    db.$client.close()
-  }
-
-  const server = express().use('/api', apiRoutes).listen(0)
+  const server = app.listen(0)
   const address = server.address()
 
   if (!address || typeof address === 'string') {
@@ -28,21 +14,20 @@ test('GET /api/import returns the overview', async () => {
   }
 
   try {
-    const res = await fetch(`http://localhost:${address.port}/api/import`)
-
-    expect(res.status).toBe(200)
-
-    const responseText = await res.text()
-
-    expect(JSON.parse(responseText)).toEqual({
-      success: true,
-      message: 'Warehouse data retrieved successfully.',
-      data: {
-        warehouseName: 'Warehouse',
-        racks: 0,
-        bins: 0,
-        items: 0,
+    const response = await fetch(
+      `http://localhost:${address.port}/api/import/upload`,
+      {
+        method: 'POST',
       },
+    )
+
+    expect(response.status).toBe(400)
+
+    const result = await response.json()
+
+    expect(result).toEqual({
+      success: false,
+      message: 'Please upload at least one XSLX-file.',
     })
   } finally {
     await new Promise<void>((resolve, reject) => {

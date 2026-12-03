@@ -1,10 +1,6 @@
 import { Router } from 'express'
 import multer from 'multer'
-import {
-  getWarehouseDataController,
-  uploadWarehouseFilesController,
-  getOrdersController,
-} from '../controller/importController.ts'
+import { uploadWarehouseFilesController } from '../controller/importController.ts'
 
 export const importRoutes = Router()
 
@@ -16,8 +12,6 @@ const upload = multer({
   },
 }) //Define how files are temporarily stored in memory.
 
-importRoutes.get('/', getWarehouseDataController)
-importRoutes.get('/orders', getOrdersController)
 importRoutes.post(
   '/upload',
   upload.array('files', 3),
