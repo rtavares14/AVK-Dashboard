@@ -4,6 +4,7 @@ import { ImportLayoutButton } from '../features/layoutImport/ImportLayoutButton.
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
+import { OrderImportButton } from './OrderImportButton.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
@@ -37,7 +38,9 @@ export function DashboardLayout() {
             <WarehouseView layout={layout} />
           </div>
         </Panel>
-        <Panel title="Orders" />
+        <Panel title="Orders" description="Import and manage warehouse orders.">
+          <OrderImportButton />
+        </Panel>
       </main>
     </div>
   )
