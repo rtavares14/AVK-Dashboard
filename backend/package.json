@@ -19,10 +19,8 @@
     "drizzle-orm": "1.0.0-rc.6",
     "express": "^5.3.0",
     "multer": "^2.5.0",
-    "sqlite3": "^6.0.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "jsonc-parser": "^3.3.1",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },
   "devDependencies": {
