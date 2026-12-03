@@ -1,29 +1,9 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
-
-interface UploadResponse {
-  success: boolean
-  message: string
-  pickDates?: string[]
-  rowsImported?: number
-}
+import { importOrders } from '../services/orderImportService.ts'
 
 const BUTTON =
   'inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50'
-
-function isUploadResponse(value: unknown): value is UploadResponse {
-  if (typeof value !== 'object' || value === null) return false
-
-  const result = value as Record<string, unknown>
-
-  return (
-    typeof result.success === 'boolean' &&
-    typeof result.message === 'string' &&
-    (result.pickDates === undefined ||
-      (Array.isArray(result.pickDates) &&
-        result.pickDates.every((date) => typeof date === 'string')))
-  )
-}
 
 function formatDate(date: string): string {
   return new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
@@ -43,7 +23,8 @@ export function OrderImportButton() {
   const [selectedDateIndex, setSelectedDateIndex] = useState(0)
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? [])
+    const input = event.currentTarget
+    const files = Array.from(input.files ?? [])
 
     if (files.length === 0) return
 
@@ -51,7 +32,7 @@ export function OrderImportButton() {
 
     if (files.length > 3) {
       setMessage('Please select no more than three Excel files.')
-      event.target.value = ''
+      input.value = ''
       return
     }
 
@@ -61,43 +42,14 @@ export function OrderImportButton() {
 
     if (invalidFiles.length > 0) {
       setMessage('Please select valid .xlsx files.')
-      event.target.value = ''
+      input.value = ''
       return
     }
-
-    const formData = new FormData()
-
-    files.forEach((file) => {
-      formData.append('files', file)
-    })
 
     setLoading(true)
 
     try {
-      const response = await fetch('/api/import/upload', {
-        method: 'POST',
-        body: formData,
-      })
-
-      const responseText = await response.text()
-      let result: unknown
-
-      try {
-        result = JSON.parse(responseText)
-      } catch {
-        throw new Error(
-          `Backend returned an invalid response (HTTP ${response.status}).`,
-        )
-      }
-
-      if (!isUploadResponse(result)) {
-        throw new Error('The backend returned an invalid upload response.')
-      }
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || 'Failed to upload Excel files.')
-      }
-
+      const result = await importOrders(files)
       const dates = [...new Set(result.pickDates ?? [])].toSorted()
 
       setPickDates(dates)
@@ -105,15 +57,18 @@ export function OrderImportButton() {
       setMessage(result.message)
     } catch (error) {
       console.error('Excel upload error:', error)
+
       setMessage(
         error instanceof Error
           ? error.message
           : 'Failed to upload Excel files.',
       )
+
       setPickDates([])
+      setSelectedDateIndex(0)
     } finally {
       setLoading(false)
-      event.target.value = ''
+      input.value = ''
     }
   }
 

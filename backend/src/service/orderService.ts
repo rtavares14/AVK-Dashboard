@@ -163,6 +163,12 @@ export async function importWarehouseData(
     for (const row of data.picks.data) {
       const orderNo = toSafeString(row['Source No.'])
       const zoneCode = toSafeString(row['Zone Code'])
+      const binCode = toSafeString(row['Bin Code'])
+
+      // Ignore all instances of the binCode containing OUT.
+      if (binCode.toUpperCase() === 'OUT') {
+        continue
+      }
 
       if (!orderNo.startsWith('SO') || !['PICK', 'SHIP'].includes(zoneCode)) {
         continue
