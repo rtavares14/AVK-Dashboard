@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { errorText } from '../services/apiClient.ts'
-import { importItems } from '../services/itemService.ts'
 
-// Item imports change nothing on screen yet, so the result is shown as a message
-export function useItemsImport() {
+// For imports that change nothing on screen yet: the result is shown as a
+// message. `send` uploads the file and returns the success text.
+export function useFileImport(send: (file: File) => Promise<string>) {
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
     null,
   )
@@ -11,11 +11,7 @@ export function useItemsImport() {
   async function importFile(file: File) {
     setResult(null)
     try {
-      const { itemCount } = await importItems(file)
-      setResult({
-        ok: true,
-        text: `Imported ${itemCount} items from ${file.name}.`,
-      })
+      setResult({ ok: true, text: await send(file) })
     } catch (importError) {
       setResult({ ok: false, text: errorText(importError) })
     }
