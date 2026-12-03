@@ -15,8 +15,8 @@ export function DashboardLayout() {
     return `Imported ${itemCount} items from ${file.name}.`
   })
   const binsImport = useFileImport(async (file) => {
-    const { stockCount, snapshotDate } = await importBins(file)
-    return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}.`
+    const { stockCount, snapshotDate, skipped } = await importBins(file)
+    return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
 
   return (

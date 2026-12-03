@@ -17,8 +17,18 @@ interface StockRecord {
   quantity: number
 }
 
+// Rows left out on purpose: the ERP has bins outside the racks (KAST-1,
+// SMIDSE, ...), items missing from the items file, and items it keeps linked
+// to a bin with nothing in it (thousands in M-11-4-1, F-10-3-5, ...)
+export interface SkippedRows {
+  zeroQuantity: number
+  unknownBin: number
+  unknownItem: number
+}
+
 type ParseResult =
-  { ok: true; records: StockRecord[] } | { ok: false; issues: ImportIssue[] }
+  | { ok: true; records: StockRecord[]; skipped: SkippedRows }
+  | { ok: false; issues: ImportIssue[] }
 
 // Reads the ERP bin contents export: one row per item in a bin
 export function parseBinsFile(content: Buffer): ParseResult {
@@ -37,6 +47,11 @@ export function parseBinsFile(content: Buffer): ParseResult {
 
   const issues: ImportIssue[] = []
   const records = new Map<string, StockRecord>()
+  const skipped: SkippedRows = {
+    zeroQuantity: 0,
+    unknownBin: 0,
+    unknownItem: 0,
+  }
 
   for (const { rowNumber, cells } of sheet.rows) {
     if (cellText(cells[ZONE_CODE]).toUpperCase() !== PICK_ZONE) continue
@@ -53,10 +68,12 @@ export function parseBinsFile(content: Buffer): ParseResult {
       issues.push({ path, message: `has no "${ITEM_NO}"` })
     } else if (cellText(cells[QUANTITY]) === '' || !Number.isFinite(quantity)) {
       issues.push({ path, message: `has no number in "${QUANTITY}"` })
+    } else if (quantity === 0) {
+      skipped.zeroQuantity++
     } else if (!binCodes.has(binCode)) {
-      issues.push({ path, message: `bin ${binCode} is not in the layout` })
+      skipped.unknownBin++
     } else if (!itemNos.has(itemNo)) {
-      issues.push({ path, message: `item ${itemNo} is not imported` })
+      skipped.unknownItem++
     } else if (records.has(key)) {
       issues.push({ path, message: `repeats item ${itemNo} in ${binCode}` })
     } else {
@@ -68,10 +85,15 @@ export function parseBinsFile(content: Buffer): ParseResult {
   if (records.size === 0) {
     return {
       ok: false,
-      issues: [{ path: 'file', message: `has no ${PICK_ZONE} rows` }],
+      issues: [
+        {
+          path: 'file',
+          message: `has no ${PICK_ZONE} rows for bins in the layout and imported items`,
+        },
+      ],
     }
   }
-  return { ok: true, records: [...records.values()] }
+  return { ok: true, records: [...records.values()], skipped }
 }
 
 // Today in the server's time zone, as YYYY-MM-DD
@@ -80,15 +102,23 @@ function today() {
 }
 
 // Nothing is saved unless the whole file is valid
-export function importBinsFile(
-  content: Buffer,
-):
-  | { ok: true; stockCount: number; snapshotDate: string }
+export function importBinsFile(content: Buffer):
+  | {
+      ok: true
+      stockCount: number
+      snapshotDate: string
+      skipped: SkippedRows
+    }
   | { ok: false; issues: ImportIssue[] } {
   const parsed = parseBinsFile(content)
   if (!parsed.ok) return parsed
 
   const snapshotDate = today()
   saveStockSnapshot(snapshotDate, parsed.records)
-  return { ok: true, stockCount: parsed.records.length, snapshotDate }
+  return {
+    ok: true,
+    stockCount: parsed.records.length,
+    snapshotDate,
+    skipped: parsed.skipped,
+  }
 }

@@ -22,5 +22,6 @@ export function importBins(req: Request, res: Response) {
   res.status(201).json({
     stockCount: result.stockCount,
     snapshotDate: result.snapshotDate,
+    skipped: result.skipped,
   })
 }

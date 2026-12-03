@@ -96,11 +96,15 @@ test('imports the PICK rows as a snapshot of today', async () => {
     ['PICK', 'A-01-1-1', 1001, 12],
     ['pick', ' A-01-2-1 ', '1002', '3'],
     ['BULK', 'X-99-9-9', '1001', 50],
+    ['PICK', 'SMIDSE', '1001', 4],
+    ['PICK', 'A-01-1-2', '9999', 1],
+    ['PICK', 'A-01-2-2', '1001', 0],
   ])
   expect(status).toBe(201)
   expect(body).toEqual({
     stockCount: 2,
     snapshotDate: new Date().toLocaleDateString('sv-SE'),
+    skipped: { zeroQuantity: 1, unknownBin: 1, unknownItem: 1 },
   })
   expect(storedStock()).toEqual([
     { binCode: 'A-01-1-1', itemNo: '1001', quantity: 12 },
@@ -115,11 +119,9 @@ test("replaces today's snapshot on a second import", async () => {
   ])
 })
 
-test('names unknown bins, unknown items and repeats, and keeps the stock', async () => {
+test('names bad quantities and repeats, and keeps the stock', async () => {
   const { status, body } = await uploadBins([
     header,
-    ['PICK', 'Z-01-1-1', '1001', 1],
-    ['PICK', 'A-01-1-1', '9999', 1],
     ['PICK', 'A-01-1-1', '1001', ''],
     ['PICK', 'A-01-2-2', '1001', 1],
     ['PICK', 'A-01-2-2', '1001', 2],
@@ -127,10 +129,8 @@ test('names unknown bins, unknown items and repeats, and keeps the stock', async
   expect(status).toBe(400)
   expect(body.message).toContain('Bin.xlsx')
   expect(body.issues).toEqual([
-    { path: 'row 2', message: 'bin Z-01-1-1 is not in the layout' },
-    { path: 'row 3', message: 'item 9999 is not imported' },
-    { path: 'row 4', message: 'has no number in "Quantity (Base)"' },
-    { path: 'row 6', message: 'repeats item 1001 in A-01-2-2' },
+    { path: 'row 2', message: 'has no number in "Quantity (Base)"' },
+    { path: 'row 4', message: 'repeats item 1001 in A-01-2-2' },
   ])
   expect(storedStock()).toHaveLength(1)
 })
