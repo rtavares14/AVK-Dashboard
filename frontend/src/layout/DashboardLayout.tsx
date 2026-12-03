@@ -1,19 +1,30 @@
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
-import { ImportLayoutButton } from '../features/layoutImport/ImportLayoutButton.tsx'
+import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
+import { useItemsImport } from '../state/useItemsImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
+  const itemsImport = useItemsImport()
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
       <DashboardHeader />
       <div className="flex h-16 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-6">
         <ScenarioTabs />
-        <ImportLayoutButton onImport={(file) => void importFile(file)} />
+        <ImportFileButton
+          label="Import layout file"
+          accept=".json,application/json"
+          onImport={(file) => void importFile(file)}
+        />
+        <ImportFileButton
+          label="Import items"
+          accept=".xlsx"
+          onImport={(file) => void itemsImport.importFile(file)}
+        />
       </div>
       {error && (
         <p
@@ -21,6 +32,18 @@ export function DashboardLayout() {
           className="max-h-40 overflow-y-auto border-b border-red-200 bg-red-50 px-6 py-3 text-sm whitespace-pre-line text-red-800"
         >
           {error}
+        </p>
+      )}
+      {itemsImport.result && (
+        <p
+          role={itemsImport.result.ok ? 'status' : 'alert'}
+          className={`max-h-40 overflow-y-auto border-b px-6 py-3 text-sm whitespace-pre-line ${
+            itemsImport.result.ok
+              ? 'border-green-200 bg-green-50 text-green-800'
+              : 'border-red-200 bg-red-50 text-red-800'
+          }`}
+        >
+          {itemsImport.result.text}
         </p>
       )}
       <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[264px_minmax(0,1fr)_344px]">
