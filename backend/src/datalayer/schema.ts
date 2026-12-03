@@ -123,6 +123,8 @@ export const bins = sqliteTable(
 export const items = sqliteTable('Item', {
   itemNo: text('item_no').primaryKey(),
   description: text('description'),
+  // ERP Value Class: A, B or C matter most; null when the item has no class.
+  valueClass: text('value_class'),
 })
 
 // Which item is in which bin now: the "Current setup".
