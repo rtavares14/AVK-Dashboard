@@ -7,6 +7,7 @@ import { importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
+import { OrderImportButton } from './OrderImportButton.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
@@ -78,7 +79,9 @@ export function DashboardLayout() {
             <WarehouseView layout={layout} />
           </div>
         </Panel>
-        <Panel title="Orders" />
+        <Panel title="Orders" description="Import and manage warehouse orders.">
+          <OrderImportButton />
+        </Panel>
       </main>
     </div>
   )
