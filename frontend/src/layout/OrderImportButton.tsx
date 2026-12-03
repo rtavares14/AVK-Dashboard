@@ -64,11 +64,7 @@ export function OrderImportButton() {
         {loading ? 'Importing orders...' : 'Import orders'}
       </button>
 
-      {message && (
-        <p className="text-sm text-slate-500" role="status">
-          {message}
-        </p>
-      )}
+      {message && <output className="text-sm text-slate-500">{message}</output>}
     </div>
   )
 }
