@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
@@ -8,9 +9,14 @@ import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
 import { OrderImportButton } from './OrderImportButton.tsx'
+import {
+  ProductTypeFilter,
+  type ProductTypeId,
+} from '../features/ProductTypeFilter.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
+  const [productType, setProductType] = useState<ProductTypeId | null>(null)
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
     return `Imported ${itemCount} items from ${file.name}.`
@@ -69,7 +75,9 @@ export function DashboardLayout() {
         <Panel
           title="Layers"
           description="Choose what is drawn on the warehouse."
-        />
+        >
+          <ProductTypeFilter value={productType} onChange={setProductType} />
+        </Panel>
         <Panel
           title="Warehouse view"
           description="Racks, levels and pallet locations."
