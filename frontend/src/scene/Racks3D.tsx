@@ -18,10 +18,16 @@ interface Props {
   /** Colour per location ID. Defaults to neutral; the stock API plugs in here later. */
   colorOf?: (id: string) => ColorRepresentation
   onHover: (box: Box | null, event?: ThreeEvent<PointerEvent>) => void
+  onSelect: (box: Box) => void
 }
 
 // All boxes of one detail level as a single instanced mesh plus one merged outline, so ~2k locations stay at 2 draw calls.
-export function Racks3D({ boxes, colorOf = neutral, onHover }: Props) {
+export function Racks3D({
+  boxes,
+  colorOf = neutral,
+  onHover,
+  onSelect,
+}: Props) {
   const ref = useRef<InstancedMesh>(null)
   const outline = useMemo(() => outlineGeometry(boxes), [boxes])
   useEffect(() => () => outline.dispose(), [outline])
@@ -53,6 +59,12 @@ export function Racks3D({ boxes, colorOf = neutral, onHover }: Props) {
           onHover(e.instanceId === undefined ? null : boxes[e.instanceId], e)
         }}
         onPointerOut={() => onHover(null)}
+        onClick={(e) => {
+          e.stopPropagation()
+          // A drag to pan or rotate also ends in a click; only a still click selects.
+          if (e.delta > 4 || e.instanceId === undefined) return
+          onSelect(boxes[e.instanceId])
+        }}
       >
         <boxGeometry />
         <meshLambertMaterial />

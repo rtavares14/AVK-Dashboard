@@ -5,6 +5,7 @@ import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { CameraController, DetailTracker } from './CameraController.tsx'
 import { DetailSwitch, type DetailMode } from './DetailSwitch.tsx'
 import { Floor } from './Floor.tsx'
+import { LocationPopup, type Location } from './LocationPopup.tsx'
 import { Racks3D } from './Racks3D.tsx'
 import { ZoomControls } from './ZoomControls.tsx'
 import type { Box, Detail, Warehouse } from './floorPlan.ts'
@@ -27,6 +28,7 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
   const [mode, setMode] = useState<DetailMode>('auto')
   const [autoStep, setAutoStep] = useState<Detail>('racks')
   const [pointer, setPointer] = useState<Hover | null>(null)
+  const [selected, setSelected] = useState<Location | null>(null)
   const detail = mode === 'auto' ? autoStep : mode
   // Switching detail unmounts the hovered box without a pointer-out event, so drop hovers from another level.
   const hover = pointer?.detail === detail ? pointer : null
@@ -67,6 +69,7 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
           key={detail}
           boxes={warehouse.boxes[detail]}
           onHover={onHover}
+          onSelect={(box) => setSelected({ id: box.id, detail })}
         />
         {hover && (
           <lineSegments
@@ -81,6 +84,9 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
 
       <DetailSwitch mode={mode} detail={detail} onChange={setMode} />
       <ZoomControls controlsRef={controlsRef} />
+      {selected && (
+        <LocationPopup location={selected} onClose={() => setSelected(null)} />
+      )}
 
       {hover && (
         <div
