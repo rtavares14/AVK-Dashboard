@@ -1,5 +1,9 @@
 import { findCurrentLayout } from '../datalayer/layoutStore.ts'
-import { knownItemNos, saveStockSnapshot } from '../datalayer/stockStore.ts'
+import {
+  knownItemNos,
+  latestBinClasses,
+  saveStockSnapshot,
+} from '../datalayer/stockStore.ts'
 import type { ImportIssue } from '../model/importIssue.ts'
 import { cellText, readSheet } from './excelReader.ts'
 
@@ -121,4 +125,33 @@ export function importBinsFile(content: Buffer):
     snapshotDate,
     skipped: parsed.skipped,
   }
+}
+
+export type BinType = 'A' | 'B' | 'C' | 'empty' | 'mixed'
+
+// shortcut: a bin whose items are not all one of A, B or C (also only X, U or
+// no class) counts as mixed; add an "other" type if that needs its own colour
+export function binType(classes: (string | null)[]): BinType {
+  const distinct = new Set(classes)
+  if (distinct.size === 0) return 'empty'
+  const [only] = distinct
+  return distinct.size === 1 && (only === 'A' || only === 'B' || only === 'C')
+    ? only
+    : 'mixed'
+}
+
+// How many bins of the current layout hold each type, in the latest snapshot
+export function countBinTypes(): Record<BinType, number> {
+  const classesByBin = new Map<string, (string | null)[]>()
+  for (const { binCode, valueClass } of latestBinClasses()) {
+    classesByBin.set(binCode, [
+      ...(classesByBin.get(binCode) ?? []),
+      valueClass,
+    ])
+  }
+  const counts = { A: 0, B: 0, C: 0, empty: 0, mixed: 0 }
+  for (const bin of findCurrentLayout()?.bins ?? []) {
+    counts[binType(classesByBin.get(bin.code) ?? [])]++
+  }
+  return counts
 }

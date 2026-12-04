@@ -1,7 +1,9 @@
 import express, { Router } from 'express'
-import { importBins } from '../controller/binController.ts'
+import { getBinTypeCounts, importBins } from '../controller/binController.ts'
 
 export const binRoutes = Router()
+
+binRoutes.get('/types', getBinTypeCounts)
 
 // The Excel file is received as raw bytes
 binRoutes.post(

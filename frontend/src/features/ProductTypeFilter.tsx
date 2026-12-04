@@ -18,9 +18,11 @@ const OPTIONS = [
 export function ProductTypeFilter({
   value,
   onChange,
+  counts,
 }: {
   value: ProductTypeId | null
   onChange: (value: ProductTypeId | null) => void
+  counts: Record<ProductTypeId, number> | null
 }) {
   return (
     <fieldset className="mt-5">
@@ -30,6 +32,11 @@ export function ProductTypeFilter({
       <ul className="mt-2 space-y-1">
         {OPTIONS.map((option) => {
           const selected = option.id === value
+          const count =
+            counts &&
+            (option.id
+              ? counts[option.id]
+              : Object.values(counts).reduce((sum, n) => sum + n, 0))
           return (
             <li key={option.label}>
               <button
@@ -48,6 +55,13 @@ export function ProductTypeFilter({
                   style={{ background: option.swatch }}
                 />
                 {option.label}
+                {count !== null && (
+                  <span
+                    className={`ml-auto tabular-nums ${selected ? '' : 'text-slate-400'}`}
+                  >
+                    {count.toLocaleString('en-US')}
+                  </span>
+                )}
               </button>
             </li>
           )

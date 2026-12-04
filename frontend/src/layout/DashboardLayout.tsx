@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
-import { importBins } from '../services/binService.ts'
+import { getBinTypeCounts, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
@@ -25,6 +25,15 @@ export function DashboardLayout() {
     const { stockCount, snapshotDate, skipped } = await importBins(file)
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
+
+  const [typeCounts, setTypeCounts] = useState<Record<
+    ProductTypeId,
+    number
+  > | null>(null)
+  // Any import can change the counts; without them the filter just shows no numbers
+  useEffect(() => {
+    getBinTypeCounts().then(setTypeCounts, () => setTypeCounts(null))
+  }, [layout, itemsImport.result, binsImport.result])
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
@@ -76,7 +85,11 @@ export function DashboardLayout() {
           title="Layers"
           description="Choose what is drawn on the warehouse."
         >
-          <ProductTypeFilter value={productType} onChange={setProductType} />
+          <ProductTypeFilter
+            value={productType}
+            onChange={setProductType}
+            counts={typeCounts}
+          />
         </Panel>
         <Panel
           title="Warehouse view"
