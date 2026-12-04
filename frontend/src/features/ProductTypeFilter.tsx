@@ -2,7 +2,7 @@ export const PRODUCT_TYPES = [
   { id: 'A', label: 'Type A', color: '#93c2b0' },
   { id: 'B', label: 'Type B', color: '#e3c27d' },
   { id: 'C', label: 'Type C', color: '#a99ad3' },
-  { id: 'empty', label: 'Empty', color: '#d5dae1' },
+  { id: 'empty', label: 'Empty', color: '#c4c9cf' },
   { id: 'mixed', label: 'Mixed', color: '#d99d8b' },
 ] as const
 
