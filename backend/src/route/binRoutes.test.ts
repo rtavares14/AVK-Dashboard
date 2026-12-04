@@ -119,7 +119,7 @@ test("replaces today's snapshot on a second import", async () => {
   ])
 })
 
-test('counts the bins of each product type', async () => {
+test('gives the product type of every bin', async () => {
   await uploadBins([
     header,
     ['PICK', 'A-01-1-1', '1001', 1],
@@ -128,11 +128,10 @@ test('counts the bins of each product type', async () => {
   ])
   const response = await fetch(`${binsUrl}/types`)
   expect(await response.json()).toEqual({
-    A: 1,
-    B: 0,
-    C: 0,
-    empty: 2,
-    mixed: 1,
+    'A-01-1-1': 'A',
+    'A-01-1-2': 'mixed',
+    'A-01-2-1': 'empty',
+    'A-01-2-2': 'empty',
   })
 })
 

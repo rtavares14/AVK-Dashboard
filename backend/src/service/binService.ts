@@ -140,8 +140,8 @@ export function binType(classes: (string | null)[]): BinType {
     : 'mixed'
 }
 
-// How many bins of the current layout hold each type, in the latest snapshot
-export function countBinTypes(): Record<BinType, number> {
+// The type of every bin in the current layout, in the latest snapshot
+export function binTypes(): Record<string, BinType> {
   const classesByBin = new Map<string, (string | null)[]>()
   for (const { binCode, valueClass } of latestBinClasses()) {
     classesByBin.set(binCode, [
@@ -149,9 +149,10 @@ export function countBinTypes(): Record<BinType, number> {
       valueClass,
     ])
   }
-  const counts = { A: 0, B: 0, C: 0, empty: 0, mixed: 0 }
-  for (const bin of findCurrentLayout()?.bins ?? []) {
-    counts[binType(classesByBin.get(bin.code) ?? [])]++
-  }
-  return counts
+  return Object.fromEntries(
+    (findCurrentLayout()?.bins ?? []).map((bin) => [
+      bin.code,
+      binType(classesByBin.get(bin.code) ?? []),
+    ]),
+  )
 }

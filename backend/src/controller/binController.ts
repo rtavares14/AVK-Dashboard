@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express'
-import { countBinTypes, importBinsFile } from '../service/binService.ts'
+import { binTypes, importBinsFile } from '../service/binService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
 
 export function importBins(req: Request, res: Response) {
@@ -26,6 +26,6 @@ export function importBins(req: Request, res: Response) {
   })
 }
 
-export function getBinTypeCounts(_req: Request, res: Response) {
-  res.json(countBinTypes())
+export function getBinTypes(_req: Request, res: Response) {
+  res.json(binTypes())
 }

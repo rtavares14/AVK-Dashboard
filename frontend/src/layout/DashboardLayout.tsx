@@ -4,13 +4,14 @@ import { Panel } from './Panel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
-import { getBinTypeCounts, importBins } from '../services/binService.ts'
+import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
 import { OrderImportButton } from './OrderImportButton.tsx'
 import {
   ProductTypeFilter,
+  type BinTypes,
   type ProductTypeId,
 } from '../features/ProductTypeFilter.tsx'
 
@@ -26,13 +27,10 @@ export function DashboardLayout() {
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
 
-  const [typeCounts, setTypeCounts] = useState<Record<
-    ProductTypeId,
-    number
-  > | null>(null)
-  // Any import can change the counts; without them the filter just shows no numbers
+  const [binTypes, setBinTypes] = useState<BinTypes | null>(null)
+  // Any import can change the types; without them bins stay uncoloured
   useEffect(() => {
-    getBinTypeCounts().then(setTypeCounts, () => setTypeCounts(null))
+    getBinTypes().then(setBinTypes, () => setBinTypes(null))
   }, [layout, itemsImport.result, binsImport.result])
 
   return (
@@ -88,7 +86,7 @@ export function DashboardLayout() {
           <ProductTypeFilter
             value={productType}
             onChange={setProductType}
-            counts={typeCounts}
+            binTypes={binTypes}
           />
         </Panel>
         <Panel
@@ -97,7 +95,11 @@ export function DashboardLayout() {
           className="h-[70vh] lg:h-auto"
         >
           <div className="mt-4 min-h-0 flex-1">
-            <WarehouseView layout={layout} />
+            <WarehouseView
+              layout={layout}
+              binTypes={binTypes}
+              productType={productType}
+            />
           </div>
         </Panel>
         <Panel title="Orders" description="Import and manage warehouse orders.">

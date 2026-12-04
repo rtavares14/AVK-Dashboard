@@ -7,6 +7,33 @@ export const PRODUCT_TYPES = [
 ] as const
 
 export type ProductTypeId = (typeof PRODUCT_TYPES)[number]['id']
+export type BinTypes = Record<string, ProductTypeId>
+
+const FADED = '#eef1f5'
+
+function combine(a: ProductTypeId | undefined, b: ProductTypeId) {
+  if (a === undefined || a === b || a === 'empty') return b
+  return b === 'empty' ? a : 'mixed'
+}
+
+// Colour per box ID; a rack or level gets the one type its non-empty bins share
+export function typeColors(binTypes: BinTypes, filter: ProductTypeId | null) {
+  const types = new Map<string, ProductTypeId>()
+  for (const [code, type] of Object.entries(binTypes)) {
+    const parts = code.split('-')
+    const rack = parts.slice(0, -2).join('-')
+    const level = `${rack}-x-${parts.at(-1)}`
+    types.set(code, type)
+    types.set(rack, combine(types.get(rack), type))
+    types.set(level, combine(types.get(level), type))
+  }
+  const colors = new Map<string, string>()
+  for (const [id, type] of types) {
+    const color = PRODUCT_TYPES.find((t) => t.id === type)?.color ?? FADED
+    colors.set(id, filter === null || filter === type ? color : FADED)
+  }
+  return colors
+}
 
 const ALL_SWATCH = `conic-gradient(${PRODUCT_TYPES.map((t) => t.color).join(', ')})`
 
@@ -18,12 +45,13 @@ const OPTIONS = [
 export function ProductTypeFilter({
   value,
   onChange,
-  counts,
+  binTypes,
 }: {
   value: ProductTypeId | null
   onChange: (value: ProductTypeId | null) => void
-  counts: Record<ProductTypeId, number> | null
+  binTypes: BinTypes | null
 }) {
+  const counts = binTypes && countTypes(binTypes)
   return (
     <fieldset className="mt-5">
       <legend className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
@@ -34,9 +62,7 @@ export function ProductTypeFilter({
           const selected = option.id === value
           const count =
             counts &&
-            (option.id
-              ? counts[option.id]
-              : Object.values(counts).reduce((sum, n) => sum + n, 0))
+            (option.id ? counts[option.id] : Object.keys(binTypes ?? {}).length)
           return (
             <li key={option.label}>
               <button
@@ -69,4 +95,10 @@ export function ProductTypeFilter({
       </ul>
     </fieldset>
   )
+}
+
+function countTypes(binTypes: BinTypes) {
+  const counts = { A: 0, B: 0, C: 0, empty: 0, mixed: 0 }
+  for (const type of Object.values(binTypes)) counts[type]++
+  return counts
 }
