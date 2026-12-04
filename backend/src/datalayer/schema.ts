@@ -123,19 +123,28 @@ export const bins = sqliteTable(
 export const items = sqliteTable('Item', {
   itemNo: text('item_no').primaryKey(),
   description: text('description'),
+  // ERP Value Class: A, B or C matter most; null when the item has no class.
+  valueClass: text('value_class'),
 })
 
-// Which item is in which bin now: the "Current setup".
+// Which item was in which bin on a day; bins change daily, so each import is a
+// snapshot. The latest day is the "Current setup".
 export const stock = sqliteTable(
   'Stock',
   {
+    // YYYY-MM-DD
+    snapshotDate: text('snapshot_date').notNull(),
     binCode: text('bin_code').notNull(),
     itemNo: text('item_no')
       .notNull()
       .references(() => items.itemNo),
     quantity: real('quantity'),
   },
-  (table) => [primaryKey({ columns: [table.binCode, table.itemNo] })],
+  (table) => [
+    primaryKey({
+      columns: [table.snapshotDate, table.binCode, table.itemNo],
+    }),
+  ],
 )
 
 // One sales order on one day; the same order number can come back on another

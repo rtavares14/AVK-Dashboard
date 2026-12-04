@@ -10,11 +10,8 @@ import {
   type RackLayout,
   type WarehouseLayout,
 } from '../model/warehouseLayout.ts'
-import {
-  validateLayout,
-  type LayoutIssue,
-  type ValidationResult,
-} from './layoutValidator.ts'
+import type { ImportIssue } from '../model/importIssue.ts'
+import { validateLayout, type ValidationResult } from './layoutValidator.ts'
 
 type StoredRack = StoredLayout['racks'][number]
 type StoredBin = StoredLayout['bins'][number]
@@ -35,7 +32,7 @@ function findErrorLine(text: string) {
 
 export function parseLayoutText(
   content: string,
-): { ok: true; value: unknown } | { ok: false; issues: LayoutIssue[] } {
+): { ok: true; value: unknown } | { ok: false; issues: ImportIssue[] } {
   const text = content.replace(BYTE_ORDER_MARK, '')
 
   try {

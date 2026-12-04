@@ -1,16 +1,12 @@
 import type { z } from 'zod'
+import type { ImportIssue } from '../model/importIssue.ts'
 import {
   warehouseLayoutSchema,
   type WarehouseLayout,
 } from '../model/warehouseLayout.ts'
 
-export interface LayoutIssue {
-  path: string
-  message: string
-}
-
 export type ValidationResult =
-  { ok: true; layout: WarehouseLayout } | { ok: false; issues: LayoutIssue[] }
+  { ok: true; layout: WarehouseLayout } | { ok: false; issues: ImportIssue[] }
 
 export function validateLayout(input: unknown): ValidationResult {
   const result = warehouseLayoutSchema.safeParse(input, { reportInput: true })
@@ -18,15 +14,15 @@ export function validateLayout(input: unknown): ValidationResult {
     return { ok: true, layout: result.data }
   }
   const issues = result.error.issues.flatMap((issue) =>
-    toLayoutIssues(input, issue),
+    toImportIssues(input, issue),
   )
   return { ok: false, issues }
 }
 
-function toLayoutIssues(
+function toImportIssues(
   input: unknown,
   issue: z.core.$ZodIssue,
-): LayoutIssue[] {
+): ImportIssue[] {
   // Zod reports all unknown fields of an object as one issue
   if (issue.code === 'unrecognized_keys') {
     return issue.keys.map((key) => ({
