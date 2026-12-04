@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react'
+import { errorText } from '../services/apiClient.ts'
 import {
   getLayout,
   importLayout,
   type LayoutFile,
 } from '../services/layoutService.ts'
-
-function errorText(error: unknown) {
-  return error instanceof Error ? error.message : String(error)
-}
 
 // The imported warehouse layout: undefined while loading, null when none has been imported yet
 export function useWarehouseLayout() {

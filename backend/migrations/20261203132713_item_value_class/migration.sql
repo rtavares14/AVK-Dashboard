@@ -1,0 +1,1 @@
+ALTER TABLE `Item` ADD `value_class` text;

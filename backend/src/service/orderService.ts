@@ -1,6 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import type { AppDatabase } from '../datalayer/database.ts'
-import { items, orderLines, orders, stock } from '../datalayer/schema.ts'
+import { items, orderLines, orders } from '../datalayer/schema.ts'
 import type { ParsedExcelFile } from './excelParserService.ts'
 
 export interface WarehouseData {
@@ -130,33 +130,7 @@ export async function importWarehouseData(
         .run()
     }
 
-    let stockImported = 0
-
-    // Map the data from the bin XSLX-file.
-    if (data.bins) {
-      const stockRecords = data.bins.data
-        .map((row) => ({
-          binCode: toSafeString(row['Bin Code']),
-          itemNo: normalizeItemNo(row['Item No.']),
-          quantity: toNumber(row['Quantity (Base)']),
-        }))
-        .filter((row) => row.binCode !== '' && row.itemNo !== '')
-
-      for (const record of stockRecords) {
-        tx.insert(stock)
-          .values(record)
-          .onConflictDoUpdate({
-            target: [stock.binCode, stock.itemNo],
-            set: {
-              quantity: record.quantity,
-            },
-          })
-          .run()
-
-        stockImported++
-      }
-    }
-
+    // Stock is imported by /api/bins as dated snapshots, not here.
     const orderGroups = new Map<string, OrderGroup>()
 
     // Add data from the pick to the array.
@@ -276,6 +250,6 @@ export async function importWarehouseData(
       }
     }
 
-    return itemMap.size + stockImported + ordersImported + orderLinesImported
+    return itemMap.size + ordersImported + orderLinesImported
   })
 }

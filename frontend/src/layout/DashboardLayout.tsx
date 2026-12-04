@@ -1,20 +1,45 @@
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
-import { ImportLayoutButton } from '../features/layoutImport/ImportLayoutButton.tsx'
+import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
+import { importBins } from '../services/binService.ts'
+import { importItems } from '../services/itemService.ts'
+import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
 import { OrderImportButton } from './OrderImportButton.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
+  const itemsImport = useFileImport(async (file) => {
+    const { itemCount } = await importItems(file)
+    return `Imported ${itemCount} items from ${file.name}.`
+  })
+  const binsImport = useFileImport(async (file) => {
+    const { stockCount, snapshotDate, skipped } = await importBins(file)
+    return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
+  })
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
       <DashboardHeader />
       <div className="flex h-16 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-6">
         <ScenarioTabs />
-        <ImportLayoutButton onImport={(file) => void importFile(file)} />
+        <ImportFileButton
+          label="Import layout file"
+          accept=".json,application/json"
+          onImport={(file) => void importFile(file)}
+        />
+        <ImportFileButton
+          label="Import items"
+          accept=".xlsx"
+          onImport={(file) => void itemsImport.importFile(file)}
+        />
+        <ImportFileButton
+          label="Import bins"
+          accept=".xlsx"
+          onImport={(file) => void binsImport.importFile(file)}
+        />
       </div>
       {error && (
         <p
@@ -23,6 +48,22 @@ export function DashboardLayout() {
         >
           {error}
         </p>
+      )}
+      {[itemsImport.result, binsImport.result].map(
+        (result, index) =>
+          result && (
+            <p
+              key={index}
+              role={result.ok ? 'status' : 'alert'}
+              className={`max-h-40 overflow-y-auto border-b px-6 py-3 text-sm whitespace-pre-line ${
+                result.ok
+                  ? 'border-green-200 bg-green-50 text-green-800'
+                  : 'border-red-200 bg-red-50 text-red-800'
+              }`}
+            >
+              {result.text}
+            </p>
+          ),
       )}
       <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[264px_minmax(0,1fr)_344px]">
         <Panel

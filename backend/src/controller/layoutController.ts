@@ -1,10 +1,9 @@
 import type { Request, Response } from 'express'
 import { getCurrentLayout, importLayoutFile } from '../service/layoutService.ts'
+import { sendImportFailure, uploadedFileName } from './importResponse.ts'
 
 export function importLayout(req: Request, res: Response) {
-  const { filename } = req.query
-  const fileName =
-    typeof filename === 'string' && filename !== '' ? filename : null
+  const fileName = uploadedFileName(req)
   const fileLabel = fileName ?? 'the uploaded layout file'
 
   // The body is only a string when the file was sent as plain text
@@ -18,12 +17,12 @@ export function importLayout(req: Request, res: Response) {
 
   const result = importLayoutFile(req.body, fileName)
   if (!result.ok) {
-    const issueCount = result.issues.length
-    const problems = issueCount === 1 ? 'problem' : 'problems'
-    res.status(400).json({
-      message: `Import of ${fileLabel} failed with ${issueCount} ${problems}. The previous layout is unchanged.`,
-      issues: result.issues,
-    })
+    sendImportFailure(
+      res,
+      fileLabel,
+      result.issues,
+      'The previous layout is unchanged.',
+    )
     return
   }
   res.status(201).json(result.layout)
