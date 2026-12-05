@@ -123,6 +123,7 @@ function Summary({
 }) {
   const stock = bins.flatMap((bin) => byBin.get(bin) ?? [])
   const empty = bins.filter((bin) => !byBin.has(bin)).length
+  const pieces = stock.reduce((sum, { quantity }) => sum + (quantity ?? 0), 0)
   const classes = new Map<string, number>()
   for (const { valueClass } of stock) {
     const key = valueClass ?? '–'
@@ -136,7 +137,8 @@ function Summary({
   return (
     <p className="mt-0.5 text-xs text-slate-500">
       {bins.length} {bins.length === 1 ? 'bin' : 'bins'}, {empty} empty ·{' '}
-      {stock.length} {stock.length === 1 ? 'item' : 'items'}
+      {stock.length === 1 ? '1 item' : `${stock.length} different items`},{' '}
+      {pieces.toLocaleString('en')} {pieces === 1 ? 'piece' : 'pieces'}
       {classText && ` (${classText})`}
     </p>
   )
