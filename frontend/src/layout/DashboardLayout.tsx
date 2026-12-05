@@ -7,40 +7,48 @@ import { importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
-import { OrderImportButton } from './OrderImportButton.tsx'
+import { OrdersPanel } from './OrdersPanel.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
+
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
     return `Imported ${itemCount} items from ${file.name}.`
   })
+
   const binsImport = useFileImport(async (file) => {
     const { stockCount, snapshotDate, skipped } = await importBins(file)
+
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
       <DashboardHeader />
+
       <div className="flex h-16 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-6">
         <ScenarioTabs />
+
         <ImportFileButton
           label="Import layout file"
           accept=".json,application/json"
           onImport={(file) => void importFile(file)}
         />
+
         <ImportFileButton
           label="Import items"
           accept=".xlsx"
           onImport={(file) => void itemsImport.importFile(file)}
         />
+
         <ImportFileButton
           label="Import bins"
           accept=".xlsx"
           onImport={(file) => void binsImport.importFile(file)}
         />
       </div>
+
       {error && (
         <p
           role="alert"
@@ -49,6 +57,7 @@ export function DashboardLayout() {
           {error}
         </p>
       )}
+
       {[itemsImport.result, binsImport.result].map(
         (result, index) =>
           result && (
@@ -65,11 +74,13 @@ export function DashboardLayout() {
             </p>
           ),
       )}
+
       <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[264px_minmax(0,1fr)_344px]">
         <Panel
           title="Layers"
           description="Choose what is drawn on the warehouse."
         />
+
         <Panel
           title="Warehouse view"
           description="Racks, levels and pallet locations."
@@ -79,8 +90,13 @@ export function DashboardLayout() {
             <WarehouseView layout={layout} />
           </div>
         </Panel>
-        <Panel title="Orders" description="Import and manage warehouse orders.">
-          <OrderImportButton />
+
+        <Panel
+          title="Orders"
+          description="View warehouse orders and their products."
+          className="min-h-0"
+        >
+          <OrdersPanel />
         </Panel>
       </main>
     </div>
