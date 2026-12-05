@@ -5,7 +5,6 @@ import { heatmapRoutes } from './heatmapRoute.ts'
 import { layoutRoutes } from './layoutRoutes.ts'
 import { itemRoutes } from './itemRoutes.ts'
 import { binRoutes } from './binRoutes.ts'
-import { importRoutes } from './importRoutes.ts'
 import { orderRoutes } from './orderRoutes.ts'
 
 export const apiRoutes = Router()
@@ -16,5 +15,5 @@ apiRoutes.use('/heatmap', heatmapRoutes)
 apiRoutes.use('/layouts', layoutRoutes)
 apiRoutes.use('/items', itemRoutes)
 apiRoutes.use('/bins', binRoutes)
-apiRoutes.use('/import', importRoutes)
+apiRoutes.use('/orders', orderRoutes)
 apiRoutes.use('/orders', orderRoutes)

@@ -1,24 +1,83 @@
-import { eq } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 import { getDatabase } from './database.ts'
-import { orderLines, orders } from './schema.ts'
+import { items, orderLines, orders } from './schema.ts'
 
-// The orders picked on one day (YYYY-MM-DD)
-export function findOrdersOnDate(date: string) {
-  return getDatabase()
-    .select({ id: orders.id, orderNo: orders.orderNo })
-    .from(orders)
-    .where(eq(orders.pickDate, date))
-    .orderBy(orders.orderNo)
-    .all()
+export interface OrderProduct {
+  entryNo: number | null
+  itemNo: string
+  description: string | null
+  binCode: string | null
+  quantity: number
 }
 
-// The bin and item of each line of one order; lines without a bin are left
-// out
-export function findOrderBinLines(orderId: number) {
-  return getDatabase()
-    .select({ binCode: orderLines.binCode, itemNo: orderLines.itemNo })
-    .from(orderLines)
-    .where(eq(orderLines.orderId, orderId))
+export interface OrderWithProducts {
+  id: number
+  orderNo: string
+  pickDate: string | null
+  customerNo: string | null
+  products: OrderProduct[]
+}
+
+// Returns all orders, including their associated products.
+export function findOrders(): OrderWithProducts[] {
+  const database = getDatabase()
+
+  const rows = database
+    .select({
+      orderId: orders.id,
+      orderNo: orders.orderNo,
+      pickDate: orders.pickDate,
+      customerNo: orders.customerNo,
+      lineId: orderLines.id,
+      entryNo: orderLines.entryNo,
+      itemNo: orderLines.itemNo,
+      description: items.description,
+      binCode: orderLines.binCode,
+      quantity: orderLines.quantity,
+    })
+    .from(orders)
+    .leftJoin(orderLines, eq(orderLines.orderId, orders.id))
+    .leftJoin(items, eq(items.itemNo, orderLines.itemNo))
+    .orderBy(desc(orders.pickDate), orders.orderNo, orderLines.id)
     .all()
-    .flatMap(({ binCode, itemNo }) => (binCode ? [{ binCode, itemNo }] : []))
+
+  const orderMap = new Map<number, OrderWithProducts>()
+
+  for (const row of rows) {
+    let order = orderMap.get(row.orderId)
+
+    if (!order) {
+      order = {
+        id: row.orderId,
+        orderNo: row.orderNo ?? '',
+        pickDate: row.pickDate,
+        customerNo: row.customerNo,
+        products: [],
+      }
+
+      orderMap.set(row.orderId, order)
+    }
+
+    if (row.lineId !== null && row.itemNo !== null) {
+      order.products.push({
+        entryNo: row.entryNo,
+        itemNo: row.itemNo,
+        description: row.description,
+        binCode: row.binCode,
+        quantity: row.quantity ?? 0,
+      })
+    }
+  }
+
+  return Array.from(orderMap.values())
+// The bins of one order, each once; lines without a bin are left out
+export function findOrderBinCodes(orderId: number) {
+  return new Set(
+    getDatabase()
+      .select({ binCode: orderLines.binCode })
+      .from(orderLines)
+      .where(eq(orderLines.orderId, orderId))
+      .all()
+      .flatMap((line) => line.binCode ?? []),
+  )
 }
