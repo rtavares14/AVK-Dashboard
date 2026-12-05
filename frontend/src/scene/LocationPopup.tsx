@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { errorText } from '../services/apiClient.ts'
+import { PRODUCT_TYPES } from '../features/ProductTypeFilter.tsx'
 import { getBinStock, type BinStock } from '../services/binService.ts'
 import { binsIn, type Detail } from './floorPlan.ts'
 
@@ -162,19 +163,27 @@ function BinContents({
           <thead className="sr-only">
             <tr>
               <th>Item</th>
-              <th>Quantity</th>
-              <th>Value class</th>
+              <th>Value class and quantity</th>
             </tr>
           </thead>
           <tbody>
             {stock.map((row) => (
               <tr key={row.itemNo}>
                 <td className="py-0.5 font-mono break-all">{row.itemNo}</td>
-                <td className="py-0.5 pl-2 text-right tabular-nums">
-                  {row.quantity ?? '–'}
-                </td>
-                <td className="w-6 py-0.5 pl-2 text-right font-semibold text-slate-500">
-                  {row.valueClass ?? '–'}
+                <td className="py-0.5 pl-2 text-right align-top">
+                  <span
+                    title={
+                      row.quantity === null ? undefined : String(row.quantity)
+                    }
+                    // Fits 4 characters; SHORT_QUANTITY keeps every amount at that
+                    className={`inline-flex w-15 justify-between gap-1.5 rounded-full px-2 whitespace-nowrap tabular-nums ${classColor(row.valueClass) ? 'text-slate-900' : 'bg-slate-100 text-slate-600'}`}
+                    style={{ backgroundColor: classColor(row.valueClass) }}
+                  >
+                    <b>{row.valueClass ?? '–'}</b>
+                    {row.quantity === null
+                      ? '–'
+                      : SHORT_QUANTITY.format(row.quantity)}
+                  </span>
                 </td>
               </tr>
             ))}
@@ -184,6 +193,14 @@ function BinContents({
     </div>
   )
 }
+
+// A, B and C use the 3D view's colours; X, U and no class stay grey
+function classColor(valueClass: string | null) {
+  return PRODUCT_TYPES.find((type) => type.id === valueClass)?.color
+}
+
+// 40204 → 40K, 1500 → 1.5K, 151.5 → 152, 2.4 → 2.4: at most 4 characters
+const SHORT_QUANTITY = new Intl.NumberFormat('en', { notation: 'compact' })
 
 function locationName({ id, detail }: Location) {
   if (detail === 'racks') return `Rack ${id}`
