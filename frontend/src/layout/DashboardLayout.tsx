@@ -10,7 +10,7 @@ import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
-import { OrderImportButton } from './OrderImportButton.tsx'
+import { OrdersPanel } from './OrdersPanel.tsx'
 import {
   ProductTypeFilter,
   type BinTypes,
@@ -130,9 +130,10 @@ export function DashboardLayout() {
           </Panel>
           <Panel
             title="Orders"
-            description="Import and manage warehouse orders."
+            description="View warehouse orders and their products."
+            className="min-h-0"
           >
-            <OrderImportButton />
+            <OrdersPanel />
           </Panel>
         </main>
       </div>
