@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { maxLevels } from '../scene/floorPlan.ts'
 import { LevelFilter } from '../features/LevelFilter.tsx'
+import { maxLevels } from '../scene/floorPlan.ts'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { OrdersPanel, type PlannedOrder } from './OrdersPanel.tsx'
@@ -11,12 +11,16 @@ import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
-import { ProductTypeFilter, type BinTypes, type ProductTypeId } from '../features/ProductTypeFilter.tsx'
-import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
+import {
+  ProductTypeFilter,
+  type BinTypes,
+  type ProductTypeId,
+} from '../features/ProductTypeFilter.tsx'
 import {
   ProductColoursContext,
   useLoadProductColours,
 } from '../state/productColours.ts'
+import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
@@ -150,7 +154,6 @@ export function DashboardLayout() {
             />
           </div>
         </Panel>
-
         <Panel
           title="Orders"
           description="View warehouse orders and their products."

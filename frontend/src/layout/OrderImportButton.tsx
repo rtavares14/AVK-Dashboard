@@ -61,6 +61,7 @@ export function OrderImportButton({
         ref={fileInputRef}
         type="file"
         accept=".xlsx"
+        multiple
         hidden
         onChange={handleFileChange}
       />
@@ -75,6 +76,34 @@ export function OrderImportButton({
       </button>
 
       {message && <output className="text-sm text-slate-600">{message}</output>}
+
+      {pickDates.length > 0 && (
+        <div className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setSelectedDateIndex((index) => index - 1)}
+            disabled={selectedDateIndex <= 0}
+            aria-label="Previous day"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-xl text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            ←
+          </button>
+
+          <span className="text-center text-lg font-semibold text-slate-800">
+            {selectedDate ? formatDate(selectedDate) : 'No date selected'}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setSelectedDateIndex((index) => index + 1)}
+            disabled={selectedDateIndex >= pickDates.length - 1}
+            aria-label="Next day"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-xl text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            →
+          </button>
+        </div>
+      )}
     </div>
   )
 }
