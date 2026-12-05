@@ -9,6 +9,7 @@ import { Racks3D } from './Racks3D.tsx'
 import { RowLabels, RowLabelTracker, useLabelElements } from './RowLabels.tsx'
 import { ZoomControls } from './ZoomControls.tsx'
 import type { Box, Detail, Warehouse } from './floorPlan.ts'
+import type { MapLayersState } from '../features/MapLayers.tsx'
 
 const UNIT_EDGES = new EdgesGeometry(new BoxGeometry())
 // three.js needs WebGL2; without it the renderer throws and takes the whole page down.
@@ -23,7 +24,13 @@ interface Hover {
   y: number
 }
 
-export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
+export function WarehouseScene({
+  warehouse,
+  mapLayers,
+}: {
+  warehouse: Warehouse
+  mapLayers: MapLayersState
+}) {
   const controlsRef = useRef<MapControls>(null)
   const labelElements = useLabelElements()
   const [mode, setMode] = useState<DetailMode>('auto')
@@ -64,11 +71,13 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
           controlsRef={controlsRef}
         />
         <DetailTracker controlsRef={controlsRef} onChange={setAutoStep} />
-        <Floor warehouse={warehouse} />
-        <RowLabelTracker
-          labels={warehouse.rowLabels}
-          elements={labelElements}
-        />
+        <Floor warehouse={warehouse} showDock={mapLayers.loadingDock} />
+        {mapLayers.rackLabels && (
+          <RowLabelTracker
+            labels={warehouse.rowLabels}
+            elements={labelElements}
+          />
+        )}
         <Racks3D
           key={detail}
           boxes={warehouse.boxes[detail]}
@@ -85,7 +94,9 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
         )}
       </Canvas>
 
-      <RowLabels labels={warehouse.rowLabels} elements={labelElements} />
+      {mapLayers.rackLabels && (
+        <RowLabels labels={warehouse.rowLabels} elements={labelElements} />
+      )}
       <DetailSwitch mode={mode} detail={detail} onChange={setMode} />
       <ZoomControls controlsRef={controlsRef} />
 

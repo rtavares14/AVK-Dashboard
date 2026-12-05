@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
@@ -8,9 +9,14 @@ import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
 import { OrderImportButton } from './OrderImportButton.tsx'
+import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
+  const [mapLayers, setMapLayers] = useState<MapLayersState>({
+    rackLabels: true,
+    loadingDock: true,
+  })
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
     return `Imported ${itemCount} items from ${file.name}.`
@@ -69,14 +75,16 @@ export function DashboardLayout() {
         <Panel
           title="Layers"
           description="Choose what is drawn on the warehouse."
-        />
+        >
+          <MapLayers value={mapLayers} onChange={setMapLayers} />
+        </Panel>
         <Panel
           title="Warehouse view"
           description="Racks, levels and pallet locations."
           className="h-[70vh] lg:h-auto"
         >
           <div className="mt-4 min-h-0 flex-1">
-            <WarehouseView layout={layout} />
+            <WarehouseView layout={layout} mapLayers={mapLayers} />
           </div>
         </Panel>
         <Panel title="Orders" description="Import and manage warehouse orders.">
