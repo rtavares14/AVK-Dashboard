@@ -6,6 +6,7 @@ import { CameraController, DetailTracker } from './CameraController.tsx'
 import { DetailSwitch, type DetailMode } from './DetailSwitch.tsx'
 import { Floor } from './Floor.tsx'
 import { Racks3D } from './Racks3D.tsx'
+import { RowLabels, RowLabelTracker, useLabelElements } from './RowLabels.tsx'
 import { ZoomControls } from './ZoomControls.tsx'
 import type { Box, Detail, Warehouse } from './floorPlan.ts'
 
@@ -24,6 +25,7 @@ interface Hover {
 
 export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
   const controlsRef = useRef<MapControls>(null)
+  const labelElements = useLabelElements()
   const [mode, setMode] = useState<DetailMode>('auto')
   const [autoStep, setAutoStep] = useState<Detail>('racks')
   const [pointer, setPointer] = useState<Hover | null>(null)
@@ -63,6 +65,10 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
         />
         <DetailTracker controlsRef={controlsRef} onChange={setAutoStep} />
         <Floor warehouse={warehouse} />
+        <RowLabelTracker
+          labels={warehouse.rowLabels}
+          elements={labelElements}
+        />
         <Racks3D
           key={detail}
           boxes={warehouse.boxes[detail]}
@@ -79,6 +85,7 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
         )}
       </Canvas>
 
+      <RowLabels labels={warehouse.rowLabels} elements={labelElements} />
       <DetailSwitch mode={mode} detail={detail} onChange={setMode} />
       <ZoomControls controlsRef={controlsRef} />
 
