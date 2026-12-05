@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 import { getDatabase } from './database.ts'
 import { items, stock } from './schema.ts'
 
@@ -33,4 +33,32 @@ export function saveStockSnapshot(
         .run()
     }
   })
+}
+
+// The latest snapshot, with each item's value class; empty when none is imported
+export function latestStock() {
+  const database = getDatabase()
+  const latest = database
+    .select({ snapshotDate: stock.snapshotDate })
+    .from(stock)
+    .orderBy(desc(stock.snapshotDate))
+    .limit(1)
+    .get()
+  if (!latest) return { snapshotDate: null, stock: [] }
+
+  return {
+    snapshotDate: latest.snapshotDate,
+    stock: database
+      .select({
+        binCode: stock.binCode,
+        itemNo: stock.itemNo,
+        quantity: stock.quantity,
+        valueClass: items.valueClass,
+      })
+      .from(stock)
+      .innerJoin(items, eq(items.itemNo, stock.itemNo))
+      .where(eq(stock.snapshotDate, latest.snapshotDate))
+      .orderBy(stock.binCode, stock.itemNo)
+      .all(),
+  }
 }

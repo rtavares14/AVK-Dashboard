@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Canvas, type ThreeEvent } from '@react-three/fiber'
 import { BoxGeometry, EdgesGeometry } from 'three'
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
@@ -30,6 +30,10 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
   const [pointer, setPointer] = useState<Hover | null>(null)
   const [selected, setSelected] = useState<Location | null>(null)
   const detail = mode === 'auto' ? autoStep : mode
+  const binIds = useMemo(
+    () => warehouse.boxes.bins.map((bin) => bin.id),
+    [warehouse],
+  )
   // Switching detail unmounts the hovered box without a pointer-out event, so drop hovers from another level.
   const hover = pointer?.detail === detail ? pointer : null
 
@@ -85,7 +89,13 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
       <DetailSwitch mode={mode} detail={detail} onChange={setMode} />
       <ZoomControls controlsRef={controlsRef} />
       {selected && (
-        <LocationPopup location={selected} onClose={() => setSelected(null)} />
+        <LocationPopup
+          // A new location mounts a new popup, which loads its contents once
+          key={`${selected.detail}:${selected.id}`}
+          location={selected}
+          binIds={binIds}
+          onClose={() => setSelected(null)}
+        />
       )}
 
       {hover && (

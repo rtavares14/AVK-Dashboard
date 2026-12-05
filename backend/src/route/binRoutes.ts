@@ -1,5 +1,5 @@
 import express, { Router } from 'express'
-import { importBins } from '../controller/binController.ts'
+import { getBinStock, importBins } from '../controller/binController.ts'
 
 export const binRoutes = Router()
 
@@ -9,3 +9,5 @@ binRoutes.post(
   express.raw({ type: () => true, limit: '20mb' }),
   importBins,
 )
+
+binRoutes.get('/stock', getBinStock)

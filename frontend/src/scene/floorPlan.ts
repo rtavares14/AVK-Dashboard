@@ -86,6 +86,17 @@ export function parseLayout(file: LayoutFile): Warehouse {
   }
 }
 
+/** IDs of the bins inside a rack (`A-01`), level (`A-01-x-3`) or bin (`A-01-2-3`). */
+export function binsIn(id: string, detail: Detail, binIds: string[]) {
+  if (detail === 'bins') return binIds.filter((bin) => bin === id)
+  if (detail === 'racks')
+    return binIds.filter((bin) => bin.startsWith(`${id}-`))
+  const [rack, level] = id.split('-x-')
+  return binIds.filter(
+    (bin) => bin.startsWith(`${rack}-`) && bin.endsWith(`-${level}`),
+  )
+}
+
 /** Detail level for a zoom relative to the default view. */
 export function autoDetail(relativeZoom: number): Detail {
   if (relativeZoom >= 3.5) return 'bins'
