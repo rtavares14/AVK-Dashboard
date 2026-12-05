@@ -1,16 +1,23 @@
+import { useEffect, useState } from 'react'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
-import { importBins } from '../services/binService.ts'
+import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
 import { OrderImportButton } from './OrderImportButton.tsx'
+import {
+  ProductTypeFilter,
+  type BinTypes,
+  type ProductTypeId,
+} from '../features/ProductTypeFilter.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
+  const [productType, setProductType] = useState<ProductTypeId | null>(null)
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
     return `Imported ${itemCount} items from ${file.name}.`
@@ -19,6 +26,12 @@ export function DashboardLayout() {
     const { stockCount, snapshotDate, skipped } = await importBins(file)
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
+
+  const [binTypes, setBinTypes] = useState<BinTypes | null>(null)
+  // Any import can change the types; without them bins stay uncoloured
+  useEffect(() => {
+    getBinTypes().then(setBinTypes, () => setBinTypes(null))
+  }, [layout, itemsImport.result, binsImport.result])
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
@@ -69,14 +82,24 @@ export function DashboardLayout() {
         <Panel
           title="Layers"
           description="Choose what is drawn on the warehouse."
-        />
+        >
+          <ProductTypeFilter
+            value={productType}
+            onChange={setProductType}
+            binTypes={binTypes}
+          />
+        </Panel>
         <Panel
           title="Warehouse view"
           description="Racks, levels and pallet locations."
           className="h-[70vh] lg:h-auto"
         >
           <div className="mt-4 min-h-0 flex-1">
-            <WarehouseView layout={layout} />
+            <WarehouseView
+              layout={layout}
+              binTypes={binTypes}
+              productType={productType}
+            />
           </div>
         </Panel>
         <Panel title="Orders" description="Import and manage warehouse orders.">

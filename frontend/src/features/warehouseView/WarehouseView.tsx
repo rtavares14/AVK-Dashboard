@@ -2,19 +2,33 @@ import { useMemo } from 'react'
 import { WarehouseScene } from '../../scene/WarehouseScene.tsx'
 import { parseLayout } from '../../scene/floorPlan.ts'
 import type { LayoutFile } from '../../services/layoutService.ts'
+import {
+  typeColors,
+  type BinTypes,
+  type ProductTypeId,
+} from '../ProductTypeFilter.tsx'
 
 // undefined means the layout is still loading
 export function WarehouseView({
   layout,
+  binTypes,
+  productType,
 }: {
   layout: LayoutFile | null | undefined
+  binTypes: BinTypes | null
+  productType: ProductTypeId | null
 }) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
     [layout],
   )
 
-  if (warehouse) return <WarehouseScene warehouse={warehouse} />
+  const colors = useMemo(
+    () => binTypes && typeColors(binTypes, productType),
+    [binTypes, productType],
+  )
+
+  if (warehouse) return <WarehouseScene warehouse={warehouse} colors={colors} />
   if (layout === undefined) return null
   return (
     <p className="text-sm text-slate-500">
