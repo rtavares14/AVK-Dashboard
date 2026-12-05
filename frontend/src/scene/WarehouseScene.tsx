@@ -71,7 +71,12 @@ export function WarehouseScene({
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-slate-900 [&_canvas]:cursor-grab [&_canvas:active]:cursor-grabbing">
-      <Canvas orthographic frameloop="demand">
+      <Canvas
+        orthographic
+        frameloop="demand"
+        // A still click on the floor or background, not a drag, closes the popup
+        onPointerMissed={() => setSelected(null)}
+      >
         <ambientLight intensity={1.3} />
         <directionalLight position={[-12, 30, 18]} intensity={1.5} />
         <CameraController
