@@ -10,12 +10,8 @@ import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
-import { OrderImportButton } from './OrderImportButton.tsx'
-import {
-  ProductTypeFilter,
-  type BinTypes,
-  type ProductTypeId,
-} from '../features/ProductTypeFilter.tsx'
+import { OrdersPanel } from './OrdersPanel.tsx'
+import { ProductTypeFilter, type BinTypes, type ProductTypeId } from '../features/ProductTypeFilter.tsx'
 import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 
 export function DashboardLayout() {
@@ -122,8 +118,12 @@ export function DashboardLayout() {
             />
           </div>
         </Panel>
-        <Panel title="Orders" description="Import and manage warehouse orders.">
-          <OrderImportButton />
+        <Panel
+          title="Orders"
+          description="View warehouse orders and their products."
+          className="min-h-0"
+        >
+          <OrdersPanel />
         </Panel>
       </main>
     </div>

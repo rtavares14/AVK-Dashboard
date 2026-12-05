@@ -1,13 +1,33 @@
 import { and, eq, isNull } from 'drizzle-orm'
+import { getDatabase } from '../datalayer/database.ts'
 import type { AppDatabase } from '../datalayer/database.ts'
 import { items, orderLines, orders } from '../datalayer/schema.ts'
-import type { ParsedExcelFile } from './excelParserService.ts'
+import type { ImportIssue } from '../model/importIssue.ts'
+import { cellText, readSheet } from './excelReader.ts'
 
-export interface WarehouseData {
-  bins?: ParsedExcelFile
-  items?: ParsedExcelFile
-  picks: ParsedExcelFile
-}
+const SOURCE_NO = 'Source No.'
+const ZONE_CODE = 'Zone Code'
+const BIN_CODE = 'Bin Code'
+const ITEM_NO = 'Item No.'
+const DESCRIPTION = 'Description'
+const REGISTERING_DATE = 'Registering Date'
+const ENTRY_NO = 'Entry No.'
+const QUANTITY = 'Quantity'
+const ENTRY_TYPE = 'Entry Type'
+const LOCATION_CODE = 'Location Code'
+
+const REQUIRED_COLUMNS = [
+  REGISTERING_DATE,
+  ENTRY_TYPE,
+  LOCATION_CODE,
+  ZONE_CODE,
+  BIN_CODE,
+  ITEM_NO,
+  DESCRIPTION,
+  QUANTITY,
+  SOURCE_NO,
+  ENTRY_NO,
+]
 
 interface OrderGroup {
   orderNo: string
@@ -15,7 +35,59 @@ interface OrderGroup {
   rows: Record<string, unknown>[]
 }
 
-//Confirm that all strings are safe for storing in the database.
+type ParseResult =
+  | { ok: true; rows: Record<string, unknown>[] }
+  | { ok: false; issues: ImportIssue[] }
+
+function parsePicksFile(content: Buffer): ParseResult {
+  const sheet = readSheet(content, REQUIRED_COLUMNS)
+
+  if (!sheet.ok) return sheet
+
+  const issues: ImportIssue[] = []
+  const rows: Record<string, unknown>[] = []
+
+  for (const { rowNumber, cells } of sheet.rows) {
+    const path = `row ${rowNumber}`
+
+    const orderNo = cellText(cells[SOURCE_NO])
+    const itemNo = cellText(cells[ITEM_NO])
+    const quantity = cellText(cells[QUANTITY])
+
+    if (orderNo === '') {
+      issues.push({
+        path,
+        message: `has no "${SOURCE_NO}"`,
+      })
+    } else if (itemNo === '') {
+      issues.push({
+        path,
+        message: `has no "${ITEM_NO}"`,
+      })
+    } else if (quantity === '' || !Number.isFinite(Number(quantity))) {
+      issues.push({
+        path,
+        message: `has no number in "${QUANTITY}"`,
+      })
+    } else {
+      rows.push(cells)
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, issues }
+  }
+
+  if (rows.length === 0) {
+    return {
+      ok: false,
+      issues: [{ path: 'file', message: 'has no data rows' }],
+    }
+  }
+
+  return { ok: true, rows }
+}
+
 function toSafeString(value: unknown): string {
   if (typeof value === 'string') return value.trim()
 
@@ -32,7 +104,6 @@ function toSafeString(value: unknown): string {
   return ''
 }
 
-// Return the date of the pick.
 function toDate(value: unknown): string | null {
   if (value === null || value === undefined || value === '') {
     return null
@@ -55,7 +126,6 @@ function toNumber(value: unknown): number {
   return Number.isFinite(number) ? number : 0
 }
 
-// Helper method to return entry number.
 function toEntryNo(value: unknown): number | null {
   if (value === null || value === undefined || value === '') {
     return null
@@ -65,16 +135,41 @@ function toEntryNo(value: unknown): number | null {
   return Number.isInteger(number) ? number : null
 }
 
-// Helper method to normalize the item number.
 function normalizeItemNo(value: unknown): string {
   return toSafeString(value)
 }
 
-// Main method to import warehouse data.
-export async function importWarehouseData(
+export async function importOrdersFile(content: Buffer): Promise<
+  | {
+      ok: true
+      orderCount: number
+      rowsImported: number
+    }
+  | {
+      ok: false
+      issues: ImportIssue[]
+    }
+> {
+  const parsed = parsePicksFile(content)
+
+  if (!parsed.ok) return parsed
+
+  const imported = importOrderRows(getDatabase(), parsed.rows)
+
+  return {
+    ok: true,
+    orderCount: imported.orderCount,
+    rowsImported: imported.rowsImported,
+  }
+}
+
+function importOrderRows(
   db: AppDatabase,
-  data: WarehouseData,
-): Promise<number> {
+  picks: Record<string, unknown>[],
+): {
+  orderCount: number
+  rowsImported: number
+} {
   return db.transaction((tx) => {
     const itemMap = new Map<
       string,
@@ -85,37 +180,21 @@ export async function importWarehouseData(
       const itemNo = normalizeItemNo(itemNoValue)
 
       if (!itemNo) {
-        return // Cancel the method if no item number was found.
+        return
       }
 
       const description = toSafeString(descriptionValue) || null
       const existing = itemMap.get(itemNo)
 
       if (!existing) {
-        // Check if the item doesn't exist already.
         itemMap.set(itemNo, { itemNo, description })
       } else if (!existing.description && description) {
         existing.description = description
       }
     }
 
-    // Store item data in the database.
-    if (data.items) {
-      for (const row of data.items.data) {
-        addItem(row['No.'], row['Description'])
-      }
-    }
-
-    // Store bin data in the database.
-    if (data.bins) {
-      for (const row of data.bins.data) {
-        addItem(row['Item No.'])
-      }
-    }
-
-    // Store pick data in the database.
-    for (const row of data.picks.data) {
-      addItem(row['Item No.'], row['Description'])
+    for (const row of picks) {
+      addItem(row[ITEM_NO], row[DESCRIPTION])
     }
 
     for (const item of itemMap.values()) {
@@ -130,16 +209,14 @@ export async function importWarehouseData(
         .run()
     }
 
-    // Stock is imported by /api/bins as dated snapshots, not here.
     const orderGroups = new Map<string, OrderGroup>()
 
-    // Add data from the pick to the array.
-    for (const row of data.picks.data) {
-      const orderNo = toSafeString(row['Source No.'])
-      const zoneCode = toSafeString(row['Zone Code'])
-      const binCode = toSafeString(row['Bin Code'])
+    for (const row of picks) {
+      const orderNo = toSafeString(row[SOURCE_NO])
+      const zoneCode = toSafeString(row[ZONE_CODE])
+      const binCode = toSafeString(row[BIN_CODE])
 
-      // Ignore all instances of the binCode containing OUT.
+      // Ignore OUT rows because they are the counterpart of an existing pick.
       if (binCode.toUpperCase() === 'OUT') {
         continue
       }
@@ -148,7 +225,7 @@ export async function importWarehouseData(
         continue
       }
 
-      const pickDate = toDate(row['Registering Date'])
+      const pickDate = toDate(row[REGISTERING_DATE])
       const groupKey = `${orderNo}\u0000${pickDate ?? ''}`
 
       if (!orderGroups.has(groupKey)) {
@@ -216,17 +293,17 @@ export async function importWarehouseData(
       ordersImported++
 
       for (const row of group.rows) {
-        const itemNo = normalizeItemNo(row['Item No.'])
+        const itemNo = normalizeItemNo(row[ITEM_NO])
 
         if (!itemNo) continue
 
-        const entryNo = toEntryNo(row['Entry No.'])
+        const entryNo = toEntryNo(row[ENTRY_NO])
         const line = {
           orderId,
           entryNo,
           itemNo,
-          binCode: toSafeString(row['Bin Code']) || null,
-          quantity: Math.abs(toNumber(row['Quantity'])),
+          binCode: toSafeString(row[BIN_CODE]) || null,
+          quantity: Math.abs(toNumber(row[QUANTITY])),
         }
 
         if (entryNo === null) {
@@ -250,6 +327,9 @@ export async function importWarehouseData(
       }
     }
 
-    return itemMap.size + ordersImported + orderLinesImported
+    return {
+      orderCount: ordersImported,
+      rowsImported: itemMap.size + ordersImported + orderLinesImported,
+    }
   })
 }
