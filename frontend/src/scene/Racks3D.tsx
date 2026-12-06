@@ -10,12 +10,12 @@ import {
 } from 'three'
 import type { Box } from './floorPlan.ts'
 
-const NEUTRAL = '#b9c2d3'
+export const NEUTRAL = '#b9c2d3'
 const neutral = () => NEUTRAL
 
 interface Props {
   boxes: Box[]
-  /** Colour per location ID. Defaults to neutral; the stock API plugs in here later. */
+  /** Colour per location ID. Defaults to neutral. */
   colorOf?: (id: string) => ColorRepresentation
   onHover: (box: Box | null, event?: ThreeEvent<PointerEvent>) => void
 }

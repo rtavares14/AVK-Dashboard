@@ -119,6 +119,22 @@ test("replaces today's snapshot on a second import", async () => {
   ])
 })
 
+test('gives the product type of every bin', async () => {
+  await uploadBins([
+    header,
+    ['PICK', 'A-01-1-1', '1001', 1],
+    ['PICK', 'A-01-1-2', '1001', 1],
+    ['PICK', 'A-01-1-2', '1002', 1],
+  ])
+  const response = await fetch(`${binsUrl}/types`)
+  expect(await response.json()).toEqual({
+    'A-01-1-1': 'A',
+    'A-01-1-2': 'mixed',
+    'A-01-2-1': 'empty',
+    'A-01-2-2': 'empty',
+  })
+})
+
 test('names bad quantities and repeats, and keeps the stock', async () => {
   const { status, body } = await uploadBins([
     header,
@@ -132,5 +148,5 @@ test('names bad quantities and repeats, and keeps the stock', async () => {
     { path: 'row 2', message: 'has no number in "Quantity (Base)"' },
     { path: 'row 4', message: 'repeats item 1001 in A-01-2-2' },
   ])
-  expect(storedStock()).toHaveLength(1)
+  expect(storedStock()).toHaveLength(3)
 })

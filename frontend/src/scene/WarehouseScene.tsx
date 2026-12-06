@@ -5,7 +5,7 @@ import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { CameraController, DetailTracker } from './CameraController.tsx'
 import { DetailSwitch, type DetailMode } from './DetailSwitch.tsx'
 import { Floor } from './Floor.tsx'
-import { Racks3D } from './Racks3D.tsx'
+import { NEUTRAL, Racks3D } from './Racks3D.tsx'
 import { ZoomControls } from './ZoomControls.tsx'
 import type { Box, Detail, Warehouse } from './floorPlan.ts'
 
@@ -22,7 +22,14 @@ interface Hover {
   y: number
 }
 
-export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
+export function WarehouseScene({
+  warehouse,
+  colors,
+}: {
+  warehouse: Warehouse
+  /** Colour per location ID; missing IDs stay neutral */
+  colors: Map<string, string> | null
+}) {
   const controlsRef = useRef<MapControls>(null)
   const [mode, setMode] = useState<DetailMode>('auto')
   const [autoStep, setAutoStep] = useState<Detail>('racks')
@@ -40,6 +47,11 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
       )
     },
     [detail],
+  )
+
+  const colorOf = useCallback(
+    (id: string) => colors?.get(id) ?? NEUTRAL,
+    [colors],
   )
 
   if (!HAS_WEBGL2) {
@@ -66,6 +78,7 @@ export function WarehouseScene({ warehouse }: { warehouse: Warehouse }) {
         <Racks3D
           key={detail}
           boxes={warehouse.boxes[detail]}
+          colorOf={colorOf}
           onHover={onHover}
         />
         {hover && (

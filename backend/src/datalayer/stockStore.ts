@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { eq, max } from 'drizzle-orm'
 import { getDatabase } from './database.ts'
 import { items, stock } from './schema.ts'
 
@@ -33,4 +33,20 @@ export function saveStockSnapshot(
         .run()
     }
   })
+}
+
+// The value class of every item per bin, in the latest snapshot
+export function latestBinClasses() {
+  const database = getDatabase()
+  const latest = database
+    .select({ date: max(stock.snapshotDate) })
+    .from(stock)
+    .get()?.date
+  if (!latest) return []
+  return database
+    .select({ binCode: stock.binCode, valueClass: items.valueClass })
+    .from(stock)
+    .innerJoin(items, eq(items.itemNo, stock.itemNo))
+    .where(eq(stock.snapshotDate, latest))
+    .all()
 }
