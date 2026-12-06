@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Canvas, type ThreeEvent } from '@react-three/fiber'
 import { BoxGeometry, EdgesGeometry } from 'three'
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import { CameraController, DetailTracker } from './CameraController.tsx'
 import { DetailSwitch, type DetailMode } from './DetailSwitch.tsx'
 import { Floor } from './Floor.tsx'
+import { LocationPopup, type Location } from './LocationPopup.tsx'
 import { NEUTRAL, Racks3D } from './Racks3D.tsx'
 import { ZoomControls } from './ZoomControls.tsx'
 import type { Box, Detail, Warehouse } from './floorPlan.ts'
@@ -34,7 +35,12 @@ export function WarehouseScene({
   const [mode, setMode] = useState<DetailMode>('auto')
   const [autoStep, setAutoStep] = useState<Detail>('racks')
   const [pointer, setPointer] = useState<Hover | null>(null)
+  const [selected, setSelected] = useState<Location | null>(null)
   const detail = mode === 'auto' ? autoStep : mode
+  const binIds = useMemo(
+    () => warehouse.boxes.bins.map((bin) => bin.id),
+    [warehouse],
+  )
   // Switching detail unmounts the hovered box without a pointer-out event, so drop hovers from another level.
   const hover = pointer?.detail === detail ? pointer : null
 
@@ -65,7 +71,12 @@ export function WarehouseScene({
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-slate-900 [&_canvas]:cursor-grab [&_canvas:active]:cursor-grabbing">
-      <Canvas orthographic frameloop="demand">
+      <Canvas
+        orthographic
+        frameloop="demand"
+        // A still click on the floor or background, not a drag, closes the popup
+        onPointerMissed={() => setSelected(null)}
+      >
         <ambientLight intensity={1.3} />
         <directionalLight position={[-12, 30, 18]} intensity={1.5} />
         <CameraController
@@ -80,6 +91,7 @@ export function WarehouseScene({
           boxes={warehouse.boxes[detail]}
           colorOf={colorOf}
           onHover={onHover}
+          onSelect={(box) => setSelected({ id: box.id, detail })}
         />
         {hover && (
           <lineSegments
@@ -94,6 +106,15 @@ export function WarehouseScene({
 
       <DetailSwitch mode={mode} detail={detail} onChange={setMode} />
       <ZoomControls controlsRef={controlsRef} />
+      {selected && (
+        <LocationPopup
+          // A new location mounts a new popup, which loads its contents once
+          key={`${selected.detail}:${selected.id}`}
+          location={selected}
+          binIds={binIds}
+          onClose={() => setSelected(null)}
+        />
+      )}
 
       {hover && (
         <div

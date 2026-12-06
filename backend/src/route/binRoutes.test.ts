@@ -150,3 +150,15 @@ test('names bad quantities and repeats, and keeps the stock', async () => {
   ])
   expect(storedStock()).toHaveLength(3)
 })
+
+test('sends the latest snapshot with value classes', async () => {
+  await uploadBins([header, ['PICK', 'A-01-1-2', '1002', 7]])
+  const response = await fetch(`${binsUrl}/stock`)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({
+    snapshotDate: new Date().toLocaleDateString('sv-SE'),
+    stock: [
+      { binCode: 'A-01-1-2', itemNo: '1002', quantity: 7, valueClass: 'B' },
+    ],
+  })
+})
