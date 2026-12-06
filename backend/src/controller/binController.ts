@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
-import { importBinsFile } from '../service/binService.ts'
+import { latestStock } from '../datalayer/stockStore.ts'
+import { binTypes, importBinsFile } from '../service/binService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
 
 export function importBins(req: Request, res: Response) {
@@ -24,4 +25,12 @@ export function importBins(req: Request, res: Response) {
     snapshotDate: result.snapshotDate,
     skipped: result.skipped,
   })
+}
+
+export function getBinStock(_req: Request, res: Response) {
+  res.json(latestStock())
+}
+
+export function getBinTypes(_req: Request, res: Response) {
+  res.json(binTypes())
 }

@@ -94,40 +94,15 @@ export function parseLayout(file: LayoutFile): Warehouse {
   }
 }
 
-const TOUCH = 0.05
-
-/** One label per row, or per back-to-back pair (`A · B`), floating above the wall (min z) end. */
-function labelRows(rows: LayoutFile['rows']): RowLabel[] {
-  const groups = rows
-    .map((row) => ({
-      ids: [row.id],
-      minX: Math.min(...row.racks.map((r) => r.x)),
-      maxX: Math.max(...row.racks.map((r) => r.x + r.width)),
-      minZ: Math.min(...row.racks.map((r) => r.z)),
-      maxZ: Math.max(...row.racks.map((r) => r.z + r.depth)),
-    }))
-    .sort((a, b) => a.minX - b.minX)
-  const merged: typeof groups = []
-  for (const row of groups) {
-    const pair = merged.find(
-      (g) =>
-        Math.abs(g.maxX - row.minX) < TOUCH &&
-        g.minZ < row.maxZ &&
-        row.minZ < g.maxZ,
-    )
-    if (!pair) {
-      merged.push(row)
-      continue
-    }
-    pair.ids.push(...row.ids)
-    pair.maxX = row.maxX
-    pair.minZ = Math.min(pair.minZ, row.minZ)
-    pair.maxZ = Math.max(pair.maxZ, row.maxZ)
-  }
-  return merged.map((g) => ({
-    text: g.ids.join(' · '),
-    position: [(g.minX + g.maxX) / 2, RACK_HEIGHT, g.minZ - 0.6],
-  }))
+/** IDs of the bins inside a rack (`A-01`), level (`A-01-x-3`) or bin (`A-01-2-3`). */
+export function binsIn(id: string, detail: Detail, binIds: string[]) {
+  if (detail === 'bins') return binIds.filter((bin) => bin === id)
+  if (detail === 'racks')
+    return binIds.filter((bin) => bin.startsWith(`${id}-`))
+  const [rack, level] = id.split('-x-')
+  return binIds.filter(
+    (bin) => bin.startsWith(`${rack}-`) && bin.endsWith(`-${level}`),
+  )
 }
 
 /** Detail level for a zoom relative to the default view. */

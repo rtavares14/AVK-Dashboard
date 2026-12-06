@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LayoutFile } from '../services/layoutService.ts'
-import { autoDetail, parseLayout, PALLET } from './floorPlan.ts'
+import { autoDetail, binsIn, parseLayout, PALLET } from './floorPlan.ts'
 
 // Two racks along z (like the Radeweg rows): a 3-pallet, 5-level bay and a 4-pallet, 3-level bay, listed 01 first.
 const file: LayoutFile = {
@@ -102,5 +102,16 @@ describe('parseLayout', () => {
 describe('autoDetail', () => {
   it('goes from racks to levels to bins as you zoom in', () => {
     expect([1, 2, 4].map(autoDetail)).toEqual(['racks', 'levels', 'bins'])
+  })
+})
+
+describe('binsIn', () => {
+  const ids = ['A-01-1-1', 'A-01-1-2', 'A-01-2-1', 'A-01-2-12', 'A-011-1-1']
+
+  it('finds the bins of a rack, a level and a bin', () => {
+    expect(binsIn('A-01', 'racks', ids)).toEqual(ids.slice(0, 4))
+    expect(binsIn('A-01-x-1', 'levels', ids)).toEqual(['A-01-1-1', 'A-01-2-1'])
+    expect(binsIn('A-01-x-2', 'levels', ids)).toEqual(['A-01-1-2'])
+    expect(binsIn('A-01-2-1', 'bins', ids)).toEqual(['A-01-2-1'])
   })
 })
