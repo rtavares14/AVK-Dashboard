@@ -14,10 +14,15 @@ import {
   type BinTypes,
   type ProductTypeId,
 } from '../features/ProductTypeFilter.tsx'
+import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
   const [productType, setProductType] = useState<ProductTypeId | null>(null)
+  const [mapLayers, setMapLayers] = useState<MapLayersState>({
+    rackLabels: true,
+    loadingDock: true,
+  })
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
     return `Imported ${itemCount} items from ${file.name}.`
@@ -88,6 +93,7 @@ export function DashboardLayout() {
             onChange={setProductType}
             binTypes={binTypes}
           />
+          <MapLayers value={mapLayers} onChange={setMapLayers} />
         </Panel>
         <Panel
           title="Warehouse view"
@@ -99,6 +105,7 @@ export function DashboardLayout() {
               layout={layout}
               binTypes={binTypes}
               productType={productType}
+              mapLayers={mapLayers}
             />
           </div>
         </Panel>

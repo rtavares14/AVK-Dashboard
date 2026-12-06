@@ -7,6 +7,7 @@ import { DetailSwitch, type DetailMode } from './DetailSwitch.tsx'
 import { Floor } from './Floor.tsx'
 import { LocationPopup, type Location } from './LocationPopup.tsx'
 import { NEUTRAL, Racks3D } from './Racks3D.tsx'
+import { RowLabels, RowLabelTracker, useLabelElements } from './RowLabels.tsx'
 import { ZoomControls } from './ZoomControls.tsx'
 import type { Box, Detail, Warehouse } from './floorPlan.ts'
 import type { MapLayersState } from '../features/MapLayers.tsx'
@@ -27,10 +28,12 @@ interface Hover {
 export function WarehouseScene({
   warehouse,
   colors,
+  mapLayers,
 }: {
   warehouse: Warehouse
   /** Colour per location ID; missing IDs stay neutral */
   colors: Map<string, string> | null
+  mapLayers: MapLayersState
 }) {
   const controlsRef = useRef<MapControls>(null)
   const labelElements = useLabelElements()

@@ -14,10 +14,12 @@ export function WarehouseView({
   layout,
   binTypes,
   productType,
+  mapLayers,
 }: {
   layout: LayoutFile | null | undefined
   binTypes: BinTypes | null
   productType: ProductTypeId | null
+  mapLayers: MapLayersState
 }) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
@@ -29,7 +31,14 @@ export function WarehouseView({
     [binTypes, productType],
   )
 
-  if (warehouse) return <WarehouseScene warehouse={warehouse} colors={colors} />
+  if (warehouse)
+    return (
+      <WarehouseScene
+        warehouse={warehouse}
+        colors={colors}
+        mapLayers={mapLayers}
+      />
+    )
   if (layout === undefined) return null
   return (
     <p className="text-sm text-slate-500">
