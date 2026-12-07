@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useProductColours } from '../../state/productColours.ts'
 import { WarehouseScene } from '../../scene/WarehouseScene.tsx'
 import { parseLayout } from '../../scene/floorPlan.ts'
+import type { PlannedOrder } from '../../layout/OrdersPanel.tsx'
 import type { MapLayersState } from '../MapLayers.tsx'
 import type { LayoutFile } from '../../services/layoutService.ts'
 import {
@@ -20,6 +21,7 @@ export function WarehouseView({
   productType,
   mapLayers,
   levelLimit,
+  selectedOrder,
   date,
 }: {
   view: View
@@ -28,6 +30,7 @@ export function WarehouseView({
   productType: ProductTypeId | null
   mapLayers: MapLayersState
   levelLimit: number | null
+  selectedOrder: PlannedOrder | null
   date: string
 }) {
   const warehouse = useMemo(
@@ -43,11 +46,11 @@ export function WarehouseView({
 
   if (warehouse && view === 'heatmap')
     return (
-      <HeatmapView
-        key={date}
-        warehouse={warehouse}
-        mapLayers={mapLayers}
-        date={date}
+        <HeatmapView
+            key={date}
+            warehouse={warehouse}
+            mapLayers={mapLayers}
+            date={date}
       />
     )
   if (warehouse)
@@ -57,6 +60,7 @@ export function WarehouseView({
         colors={colors}
         mapLayers={mapLayers}
         levelLimit={levelLimit}
+        selectedOrder={selectedOrder}
       />
     )
   if (layout === undefined) return null
