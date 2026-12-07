@@ -176,7 +176,11 @@ function importOrderRows(
       { itemNo: string; description: string | null; valueClass: string | null }
     >()
 
-    function addItem(itemNoValue: unknown, descriptionValue?: unknown, valueClassValue?: unknown): void {
+    function addItem(
+      itemNoValue: unknown,
+      descriptionValue?: unknown,
+      valueClassValue?: unknown,
+    ): void {
       const itemNo = normalizeItemNo(itemNoValue)
 
       if (!itemNo) {

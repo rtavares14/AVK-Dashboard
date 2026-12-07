@@ -13,6 +13,7 @@ export function getOrders(req: Request, res: Response) {
     res.json(planDayRoutes(date))
 }
 
+// Return the estimated times within the order
 export function getOrderTimes(req: Request, res: Response) {
   const orderId = Number(req.params.orderId)
 
@@ -44,6 +45,7 @@ export function getOrderTimes(req: Request, res: Response) {
   }
 }
 
+
 export async function uploadOrders(req: Request, res: Response) {
   const fileLabel = uploadedFileName(req) ?? 'the uploaded Picks file'
 
@@ -54,7 +56,6 @@ export async function uploadOrders(req: Request, res: Response) {
       issues: [],
     })
   }
-
 
   if (!fileLabel.toLowerCase().endsWith('.xlsx')) {
     return res.status(400).json({
