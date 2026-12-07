@@ -12,12 +12,13 @@ export function findOrdersOnDate(date: string) {
     .all()
 }
 
-// The bin of each line of one order; lines without a bin are left out
-export function findOrderLineBinCodes(orderId: number) {
+// The bin and item of each line of one order; lines without a bin are left
+// out
+export function findOrderBinLines(orderId: number) {
   return getDatabase()
-    .select({ binCode: orderLines.binCode })
+    .select({ binCode: orderLines.binCode, itemNo: orderLines.itemNo })
     .from(orderLines)
     .where(eq(orderLines.orderId, orderId))
     .all()
-    .flatMap((line) => line.binCode ?? [])
+    .flatMap(({ binCode, itemNo }) => (binCode ? [{ binCode, itemNo }] : []))
 }

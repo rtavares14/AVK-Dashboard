@@ -77,7 +77,10 @@ const testLayout: WarehouseLayout = {
 beforeAll(() => {
   runMigrations(database)
   importLayoutFile(JSON.stringify(testLayout), null)
-  database.insert(items).values({ itemNo: '1001' }).run()
+  database
+    .insert(items)
+    .values([{ itemNo: '1001' }, { itemNo: '1002' }])
+    .run()
   database.insert(orders).values({ id: 1, orderNo: 'SO1' }).run()
   database
     .insert(orderLines)
@@ -86,6 +89,11 @@ beforeAll(() => {
         (binCode) => ({ orderId: 1, itemNo: '1001', binCode }),
       ),
     )
+    .run()
+  // A second item in A-01-1-2: one stop, but two items to handle there
+  database
+    .insert(orderLines)
+    .values({ orderId: 1, itemNo: '1002', binCode: 'A-01-1-2' })
     .run()
 })
 
@@ -124,19 +132,20 @@ test('estimates the pick time from the default settings', () => {
   expect(pickTime.driveS).toBeCloseTo(42.2 / 0.93)
   // Only A-01-1-2 is above the ground level: 6 s for level 2
   expect(pickTime.levelS).toBe(6)
-  // 3 bins visited at 15 s each; A-01-1-2 counts once, SHIP not at all
+  // 15 s per item per bin: A-01-1-2 has items 1001 (on two lines, so once)
+  // and 1002, the other bins one item each; SHIP is not in the layout
   expect(pickTime.binCount).toBe(3)
-  expect(pickTime.handlingS).toBe(45)
+  expect(pickTime.handlingS).toBe(60)
   expect(pickTime.dockS).toBe(45)
-  expect(pickTime.totalS).toBeCloseTo(42.2 / 0.93 + 6 + 45 + 45)
+  expect(pickTime.totalS).toBeCloseTo(42.2 / 0.93 + 6 + 60 + 45)
 })
 
 test('gives each stop the time spent there', () => {
   const { stops } = planOrderRoute(1)
 
-  // A-01-1-2 is level 2; the others are on the ground
+  // A-01-1-2 is level 2 and has two items; the others are on the ground
   expect(stops.map((stop) => [stop.levelS, stop.handlingS])).toEqual([
-    [6, 15],
+    [6, 30],
     [0, 15],
     [0, 15],
   ])

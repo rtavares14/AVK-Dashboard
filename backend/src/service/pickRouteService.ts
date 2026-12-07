@@ -1,8 +1,5 @@
 import { findCurrentLayout } from '../datalayer/layoutStore.ts'
-import {
-  findOrderLineBinCodes,
-  findOrdersOnDate,
-} from '../datalayer/orderStore.ts'
+import { findOrderBinLines, findOrdersOnDate } from '../datalayer/orderStore.ts'
 import { findSettings } from '../datalayer/settingsStore.ts'
 import {
   buildAisleGraph,
@@ -17,7 +14,8 @@ import {
 export interface Stop {
   binCode: string
   point: Point
-  // Seconds the forklift stands here: lifting to the level, then handling
+  // Seconds the forklift stands here: lifting to the level once, then
+  // handling once per different item
   levelS: number
   handlingS: number
 }
@@ -98,12 +96,16 @@ export function planOrderRoute(
 ): Route {
   const { aisles, racks, bins, positionCounts, dock, dockOnAisle, settings } =
     context
-  const lineBinCodes = findOrderLineBinCodes(orderId)
+  // The different items of each bin; the same item on two lines is one pick
+  const binItems = new Map<string, Set<string>>()
+  for (const { binCode, itemNo } of findOrderBinLines(orderId)) {
+    binItems.set(binCode, (binItems.get(binCode) ?? new Set()).add(itemNo))
+  }
 
   const stops: Stop[] = []
   const unknownBinCodes: string[] = []
   let levelS = 0
-  for (const binCode of new Set(lineBinCodes)) {
+  for (const [binCode, itemNos] of binItems) {
     const bin = bins.get(binCode)
     const rack = bin && racks.get(bin.rackCode)
     if (!bin || !rack) {
@@ -120,7 +122,7 @@ export function planOrderRoute(
       binCode,
       point: stopPoint(binCentre, aisles),
       levelS: stopLevelS,
-      handlingS: settings.handlingTimeS,
+      handlingS: itemNos.size * settings.handlingTimeS,
     })
     levelS += stopLevelS
   }
@@ -160,10 +162,9 @@ export function planOrderRoute(
     lengthM += distance(path[index - 1], path[index])
   }
 
-  // Handling is per bin visited, so two lines in one bin count once. The
-  // dock counts once per order.
+  // The dock counts once per order
   const driveS = lengthM / settings.forkliftSpeedMS
-  const handlingS = stops.length * settings.handlingTimeS
+  const handlingS = stops.reduce((sum, stop) => sum + stop.handlingS, 0)
   const dockS = settings.dockTimeS
   const pickTime = {
     binCount: stops.length,
