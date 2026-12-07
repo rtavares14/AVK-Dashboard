@@ -1,5 +1,9 @@
 import express, { Router } from 'express'
-import { getOrders, getOrderTimes, uploadOrders } from '../controller/orderController.ts'
+import {
+  getOrders,
+  getOrderTimes,
+  uploadOrders,
+} from '../controller/orderController.ts'
 
 export const orderRoutes = Router()
 
