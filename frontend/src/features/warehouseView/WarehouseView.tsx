@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useProductColours } from '../../state/productColours.ts'
 import { WarehouseScene } from '../../scene/WarehouseScene.tsx'
 import { parseLayout } from '../../scene/floorPlan.ts'
+import type { PlannedOrder } from '../../layout/OrdersPanel.tsx'
 import type { MapLayersState } from '../MapLayers.tsx'
 import type { LayoutFile } from '../../services/layoutService.ts'
 import {
@@ -17,12 +18,14 @@ export function WarehouseView({
   productType,
   mapLayers,
   levelLimit,
+  selectedOrder,
 }: {
   layout: LayoutFile | null | undefined
   binTypes: BinTypes | null
   productType: ProductTypeId | null
   mapLayers: MapLayersState
   levelLimit: number | null
+  selectedOrder: PlannedOrder | null
 }) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
@@ -35,16 +38,20 @@ export function WarehouseView({
     [binTypes, productType, colours],
   )
 
-  if (warehouse)
+  if (warehouse) {
     return (
       <WarehouseScene
         warehouse={warehouse}
         colors={colors}
         mapLayers={mapLayers}
         levelLimit={levelLimit}
+        selectedOrder={selectedOrder}
       />
     )
+  }
+
   if (layout === undefined) return null
+
   return (
     <p className="text-sm text-slate-500">
       No layout has been imported yet. Use "Import layout file".
