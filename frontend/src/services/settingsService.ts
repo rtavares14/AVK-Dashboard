@@ -5,7 +5,6 @@ export interface Settings {
   forkliftSpeedMS: number
   levelTimesS: number[]
   handlingTimeS: number
-  palletTimeS: number
   dockTimeS: number
   levelHeightM: number
   colourA: string
@@ -17,8 +16,7 @@ export interface Settings {
   heatmapHighFrom: number
 }
 
-type NullableKey =
-  'palletTimeS' | 'levelHeightM' | 'heatmapMediumFrom' | 'heatmapHighFrom'
+type NullableKey = 'levelHeightM' | 'heatmapMediumFrom' | 'heatmapHighFrom'
 
 // The database row: these columns stay empty until the first save
 export type StoredSettings = Omit<Settings, NullableKey> & {

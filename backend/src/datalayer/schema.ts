@@ -222,7 +222,6 @@ export const settings = sqliteTable('Settings', {
     .notNull()
     .default([0, 6, 10, 15, 23, 27, 30, 32]),
   handlingTimeS: real('handling_time_s').notNull().default(15),
-  palletTimeS: real('pallet_time_s'),
   dockTimeS: real('dock_time_s').notNull().default(45),
   levelHeightM: real('level_height_m'),
   colourA: text('colour_a').notNull().default('#93c2b0'),

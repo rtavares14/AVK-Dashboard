@@ -12,7 +12,6 @@ export const settingsSchema = z
     forkliftSpeedMS: z.number().positive(),
     levelTimesS: z.array(seconds).min(1),
     handlingTimeS: seconds,
-    palletTimeS: seconds,
     dockTimeS: seconds,
     levelHeightM: z.number().positive(),
     colourA: colour,

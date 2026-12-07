@@ -7,7 +7,7 @@ export function HandlingSection({ settings, onChange }: SectionProps) {
     <FormSection
       id="handling"
       title="Handling & loading dock"
-      description="Time spent at the bin and at the loading dock. Includes pallet rules for special customers."
+      description="Time spent at the bin and at the loading dock."
     >
       <div className="grid items-start gap-4 sm:grid-cols-3">
         <NumberField
@@ -16,13 +16,6 @@ export function HandlingSection({ settings, onChange }: SectionProps) {
           hint="Taking the item from the bin"
           value={settings.handlingTimeS}
           onChange={(value) => onChange({ handlingTimeS: value })}
-        />
-        <NumberField
-          label="Extra pallet *"
-          unit="s"
-          hint="Per extra pallet when a customer wants one pallet per item"
-          value={settings.palletTimeS}
-          onChange={(value) => onChange({ palletTimeS: value })}
         />
         <NumberField
           label="Loading dock per order *"

@@ -11,13 +11,12 @@ export interface SectionProps {
   onChange: (changes: Partial<Settings>) => void
 }
 
-// Same defaults as the settings migration. palletTimeS, levelHeightM and the
+// Same defaults as the settings migration. levelHeightM and the
 // heat map values have no default in the database, so these are placeholders.
 export const DEFAULT_SETTINGS: Settings = {
   forkliftSpeedMS: 2,
   levelTimesS: [0, 6, 10, 15, 23, 27, 30, 32],
   handlingTimeS: 15,
-  palletTimeS: 45,
   dockTimeS: 45,
   levelHeightM: 1.2,
   colourA: '#93c2b0',
@@ -34,7 +33,6 @@ export const DEFAULT_SETTINGS: Settings = {
 export function withDefaults({ id: _id, ...stored }: StoredSettings): Settings {
   return {
     ...stored,
-    palletTimeS: stored.palletTimeS ?? DEFAULT_SETTINGS.palletTimeS,
     levelHeightM: stored.levelHeightM ?? DEFAULT_SETTINGS.levelHeightM,
     heatmapMediumFrom:
       stored.heatmapMediumFrom ?? DEFAULT_SETTINGS.heatmapMediumFrom,

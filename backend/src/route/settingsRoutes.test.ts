@@ -13,7 +13,6 @@ const newSettings: SettingsInput = {
   forkliftSpeedMS: 2.5,
   levelTimesS: [0, 5, 9],
   handlingTimeS: 20,
-  palletTimeS: 40,
   dockTimeS: 60,
   levelHeightM: 1.5,
   colourA: '#111111',
@@ -55,7 +54,7 @@ test('serves the defaults before anything is saved', async () => {
   expect(await fetchSettings()).toMatchObject({
     forkliftSpeedMS: 2,
     colourA: '#93c2b0',
-    palletTimeS: null,
+    levelHeightM: null,
   })
 })
 
