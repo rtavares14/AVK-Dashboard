@@ -215,12 +215,14 @@ export const dataImports = sqliteTable('DataImport', {
 // migration inserts it, so it always holds these defaults until changed.
 export const settings = sqliteTable('Settings', {
   id: integer('id').primaryKey(),
-  forkliftSpeedMS: real('forklift_speed_m_s').notNull().default(2),
-  // Extra seconds per rack level; index 0 is level 1 (the ground).
+  // Measured: Paktafel -> C-04-1-1 (35.5 m along the aisles) took 38 s.
+  forkliftSpeedMS: real('forklift_speed_m_s').notNull().default(0.93),
+  // Extra seconds per rack level; index 0 is level 1 (the ground). Levels 2-5
+  // are measured at C-04-1 (38, 44, 48, 53, 65 s); levels 6-8 are guesses.
   levelTimesS: text('level_times_s', { mode: 'json' })
     .$type<number[]>()
     .notNull()
-    .default([0, 6, 10, 15, 23, 27, 30, 32]),
+    .default([0, 6, 10, 15, 27, 27, 30, 32]),
   handlingTimeS: real('handling_time_s').notNull().default(15),
   palletTimeS: real('pallet_time_s'),
   dockTimeS: real('dock_time_s').notNull().default(45),
