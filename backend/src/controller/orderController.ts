@@ -2,6 +2,7 @@ import type { Request, Response } from 'express'
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
+import { estimateOrderTimes } from '../service/orderTimeService.ts'
 
 export function getOrders(req: Request, res: Response) {
     const date = req.query.date
@@ -10,6 +11,37 @@ export function getOrders(req: Request, res: Response) {
         return
     }
     res.json(planDayRoutes(date))
+}
+
+export function getOrderTimes(req: Request, res: Response) {
+  const orderId = Number(req.params.orderId)
+
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid order ID.',
+    })
+  }
+
+  try {
+    const times = estimateOrderTimes(orderId)
+
+    return res.json({
+      success: true,
+      message: 'Order times estimated successfully.',
+      data: times,
+    })
+  } catch (error) {
+    console.error('Order time estimation error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : 'Failed to estimate order times.',
+    })
+  }
 }
 
 export async function uploadOrders(req: Request, res: Response) {
