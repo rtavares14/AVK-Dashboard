@@ -4,6 +4,7 @@ import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
 import { estimateOrderTimes } from '../service/orderTimeService.ts'
 
+// Return all orders in the database.
 export function getOrders(_req: Request, res: Response) {
   const orders = findOrders()
   res.json({
@@ -13,6 +14,7 @@ export function getOrders(_req: Request, res: Response) {
   })
 }
 
+// Return the estimated times within the order
 export function getOrderTimes(req: Request, res: Response) {
   const orderId = Number(req.params.orderId)
 

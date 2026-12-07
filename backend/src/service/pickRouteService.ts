@@ -3,7 +3,7 @@ import { findOrderLineBinCodes } from '../datalayer/orderStore.ts'
 import { findSettings } from '../datalayer/settingsStore.ts'
 import { buildAisleGraph, closestPoint, distance, shortestPath, type Point, type Segment } from './aisleGraph.ts'
 
-// One bin the forklift visits; levels of one position share a floor point
+// One bin the forklift visits; levels of one position share a floor point.
 export interface Stop {
   binCode: string
   point: Point
@@ -20,24 +20,24 @@ export interface PickTime {
 
 export interface Route {
   stops: Stop[]
-  // Dock -> stops -> dock, only along the aisles
+  // Dock -> stops -> dock, only along the aisles.
   path: Point[]
   lengthM: number
-  // Bins of the order that the layout does not have
+  // Bins of the order that the layout does not have.
   unknownBinCodes: string[]
   pickTime: PickTime
 }
 
-// Returns the stops in the order the forklift visits them
+// Returns the stops in the order the forklift visits them.
 export type PickSequenceStrategy = (stops: Stop[]) => Stop[]
 
-// A-01-1-2 before A-01-1-10: row, bay, position, level
+// A-01-1-2 before A-01-1-10: row, bay, position, level.
 export const byBinCode: PickSequenceStrategy = (stops) =>
   stops.toSorted((a, b) =>
     a.binCode.localeCompare(b.binCode, undefined, { numeric: true }),
   )
 
-// Racks have their length along y, so they are picked from aisles along y
+// Racks have their length along y, so they are picked from aisles along y.
 function stopPoint(binCentre: Point, aisles: Segment[]): Point {
   const pickAisles = aisles.filter(
     ([start, end]) => Math.abs(end.y - start.y) > Math.abs(end.x - start.x),
@@ -49,7 +49,7 @@ function stopPoint(binCentre: Point, aisles: Segment[]): Point {
   )
 }
 
-// The route of one order in the current layout
+// The route of one order in the current layout.
 export function planOrderRoute(
   orderId: number,
   strategy: PickSequenceStrategy = byBinCode,
