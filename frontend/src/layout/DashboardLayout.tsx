@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { LevelFilter } from '../features/LevelFilter.tsx'
+import { maxLevels } from '../scene/floorPlan.ts'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
@@ -14,10 +16,20 @@ import {
   type BinTypes,
   type ProductTypeId,
 } from '../features/ProductTypeFilter.tsx'
+import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
   const [productType, setProductType] = useState<ProductTypeId | null>(null)
+  const [mapLayers, setMapLayers] = useState<MapLayersState>({
+    rackLabels: true,
+    loadingDock: true,
+  })
+  const [levelChoice, setLevelLimit] = useState<number | null>(null)
+  const levelCount = layout ? maxLevels(layout) : 0
+  // A newly imported layout may have fewer levels than the one picked
+  const levelLimit =
+    levelChoice !== null && levelChoice < levelCount ? levelChoice : null
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
     return `Imported ${itemCount} items from ${file.name}.`
@@ -88,6 +100,12 @@ export function DashboardLayout() {
             onChange={setProductType}
             binTypes={binTypes}
           />
+          <LevelFilter
+            value={levelLimit}
+            max={levelCount}
+            onChange={setLevelLimit}
+          />
+          <MapLayers value={mapLayers} onChange={setMapLayers} />
         </Panel>
         <Panel
           title="Warehouse view"
@@ -99,6 +117,8 @@ export function DashboardLayout() {
               layout={layout}
               binTypes={binTypes}
               productType={productType}
+              mapLayers={mapLayers}
+              levelLimit={levelLimit}
             />
           </div>
         </Panel>

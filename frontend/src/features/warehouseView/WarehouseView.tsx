@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { WarehouseScene } from '../../scene/WarehouseScene.tsx'
 import { parseLayout } from '../../scene/floorPlan.ts'
+import type { MapLayersState } from '../MapLayers.tsx'
 import type { LayoutFile } from '../../services/layoutService.ts'
 import {
   typeColors,
@@ -13,10 +14,14 @@ export function WarehouseView({
   layout,
   binTypes,
   productType,
+  mapLayers,
+  levelLimit,
 }: {
   layout: LayoutFile | null | undefined
   binTypes: BinTypes | null
   productType: ProductTypeId | null
+  mapLayers: MapLayersState
+  levelLimit: number | null
 }) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
@@ -28,7 +33,15 @@ export function WarehouseView({
     [binTypes, productType],
   )
 
-  if (warehouse) return <WarehouseScene warehouse={warehouse} colors={colors} />
+  if (warehouse)
+    return (
+      <WarehouseScene
+        warehouse={warehouse}
+        colors={colors}
+        mapLayers={mapLayers}
+        levelLimit={levelLimit}
+      />
+    )
   if (layout === undefined) return null
   return (
     <p className="text-sm text-slate-500">

@@ -24,6 +24,20 @@ const file: LayoutFile = {
 }
 
 describe('parseLayout', () => {
+  it('labels back-to-back rows as one pair and lone rows alone', () => {
+    const rack = { z: 0, width: 1.2, depth: 3, bay: '01', levels: 2 }
+    const { rowLabels } = parseLayout({
+      ...file,
+      rows: [
+        { id: 'B', racks: [{ ...rack, x: 2.2 }] },
+        { id: 'A', racks: [{ ...rack, x: 1 }] },
+        { id: 'C', racks: [{ ...rack, x: 6 }] },
+      ],
+    })
+    expect(rowLabels.map((l) => l.text)).toEqual(['A · B', 'C'])
+    expect(rowLabels[0].position[0]).toBeCloseTo(2.2)
+  })
+
   const { boxes } = parseLayout(file)
 
   it('creates racks, levels and bins with row-bay-bin-level IDs', () => {
@@ -31,6 +45,9 @@ describe('parseLayout', () => {
     expect(boxes.levels).toHaveLength(5 + 3)
     expect(boxes.bins).toHaveLength(3 * 5 + 4 * 3)
     expect(boxes.levels[2].id).toBe('A-01-x-3')
+    expect(boxes.levels[2].level).toBe(3)
+    expect(boxes.bins.find((b) => b.id === 'A-02-4-3')?.level).toBe(3)
+    expect(parseLayout(file).maxLevels).toBe(5)
     expect(boxes.bins.map((b) => b.id)).toContain('A-02-4-3')
     expect(boxes.bins.map((b) => b.id)).not.toContain('A-02-4-4')
     expect(new Set(boxes.bins.map((b) => b.id)).size).toBe(boxes.bins.length)

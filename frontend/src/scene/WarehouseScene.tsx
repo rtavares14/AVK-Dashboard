@@ -7,8 +7,10 @@ import { DetailSwitch, type DetailMode } from './DetailSwitch.tsx'
 import { Floor } from './Floor.tsx'
 import { LocationPopup, type Location } from './LocationPopup.tsx'
 import { NEUTRAL, Racks3D } from './Racks3D.tsx'
+import { RowLabels, RowLabelTracker, useLabelElements } from './RowLabels.tsx'
 import { ZoomControls } from './ZoomControls.tsx'
 import type { Box, Detail, Warehouse } from './floorPlan.ts'
+import type { MapLayersState } from '../features/MapLayers.tsx'
 
 const UNIT_EDGES = new EdgesGeometry(new BoxGeometry())
 // three.js needs WebGL2; without it the renderer throws and takes the whole page down.
@@ -18,7 +20,7 @@ const HAS_WEBGL2 = Boolean(
 
 interface Hover {
   box: Box
-  detail: Detail
+  view: string
   x: number
   y: number
 }
@@ -26,33 +28,49 @@ interface Hover {
 export function WarehouseScene({
   warehouse,
   colors,
+  mapLayers,
+  levelLimit,
 }: {
   warehouse: Warehouse
   /** Colour per location ID; missing IDs stay neutral */
   colors: Map<string, string> | null
+  mapLayers: MapLayersState
+  /** Highest level drawn; null draws all */
+  levelLimit: number | null
 }) {
   const controlsRef = useRef<MapControls>(null)
+  const labelElements = useLabelElements()
   const [mode, setMode] = useState<DetailMode>('auto')
   const [autoStep, setAutoStep] = useState<Detail>('racks')
   const [pointer, setPointer] = useState<Hover | null>(null)
   const [selected, setSelected] = useState<Location | null>(null)
-  const detail = mode === 'auto' ? autoStep : mode
   const binIds = useMemo(
     () => warehouse.boxes.bins.map((bin) => bin.id),
     [warehouse],
   )
-  // Switching detail unmounts the hovered box without a pointer-out event, so drop hovers from another level.
-  const hover = pointer?.detail === detail ? pointer : null
+  const chosen = mode === 'auto' ? autoStep : mode
+  // A whole rack covers every level, so hiding levels shows the levels view instead.
+  const detail = levelLimit !== null && chosen === 'racks' ? 'levels' : chosen
+  const view = `${detail}-${levelLimit}`
+  const boxes = useMemo(
+    () =>
+      levelLimit === null
+        ? warehouse.boxes[detail]
+        : warehouse.boxes[detail].filter((b) => b.level! <= levelLimit),
+    [warehouse, detail, levelLimit],
+  )
+  // Switching view unmounts the hovered box without a pointer-out event, so drop hovers from another view.
+  const hover = pointer?.view === view ? pointer : null
 
   const onHover = useCallback(
     (box: Box | null, e?: ThreeEvent<PointerEvent>) => {
       setPointer(
         box && e
-          ? { box, detail, x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY }
+          ? { box, view, x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY }
           : null,
       )
     },
-    [detail],
+    [view],
   )
 
   const colorOf = useCallback(
@@ -85,10 +103,16 @@ export function WarehouseScene({
           controlsRef={controlsRef}
         />
         <DetailTracker controlsRef={controlsRef} onChange={setAutoStep} />
-        <Floor warehouse={warehouse} />
+        <Floor warehouse={warehouse} showDock={mapLayers.loadingDock} />
+        {mapLayers.rackLabels && (
+          <RowLabelTracker
+            labels={warehouse.rowLabels}
+            elements={labelElements}
+          />
+        )}
         <Racks3D
-          key={detail}
-          boxes={warehouse.boxes[detail]}
+          key={view}
+          boxes={boxes}
           colorOf={colorOf}
           onHover={onHover}
           onSelect={(box) => setSelected({ id: box.id, detail })}
@@ -104,6 +128,9 @@ export function WarehouseScene({
         )}
       </Canvas>
 
+      {mapLayers.rackLabels && (
+        <RowLabels labels={warehouse.rowLabels} elements={labelElements} />
+      )}
       <DetailSwitch mode={mode} detail={detail} onChange={setMode} />
       <ZoomControls controlsRef={controlsRef} />
       {selected && (
