@@ -7,6 +7,7 @@ export interface OrderProduct {
   itemNo: string
   description: string | null
   binCode: string | null
+  itemClass: string | null
   quantity: number
 }
 
@@ -16,6 +17,15 @@ export interface OrderWithProducts {
   pickDate: string | null
   customerNo: string | null
   products: OrderProduct[]
+}
+
+export function findOrderLineBinCodes(orderId: number) {
+  return getDatabase()
+    .select({ binCode: orderLines.binCode })
+    .from(orderLines)
+    .where(eq(orderLines.orderId, orderId))
+    .all()
+    .flatMap((line) => line.binCode ?? [])
 }
 
 // Returns all orders, including their associated products.
@@ -32,6 +42,7 @@ export function findOrders(): OrderWithProducts[] {
       entryNo: orderLines.entryNo,
       itemNo: orderLines.itemNo,
       description: items.description,
+      itemClass: items.valueClass,
       binCode: orderLines.binCode,
       quantity: orderLines.quantity,
     })
@@ -64,6 +75,7 @@ export function findOrders(): OrderWithProducts[] {
         itemNo: row.itemNo,
         description: row.description,
         binCode: row.binCode,
+        itemClass: row.itemClass,
         quantity: row.quantity ?? 0,
       })
     }

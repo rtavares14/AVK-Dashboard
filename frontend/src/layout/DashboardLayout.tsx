@@ -10,12 +10,8 @@ import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
-import { OrdersPanel } from './OrdersPanel.tsx'
-import {
-  ProductTypeFilter,
-  type BinTypes,
-  type ProductTypeId,
-} from '../features/ProductTypeFilter.tsx'
+import { OrdersPanel, type Order } from './OrdersPanel.tsx'
+import { ProductTypeFilter, type BinTypes, type ProductTypeId } from '../features/ProductTypeFilter.tsx'
 import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 import {
   ProductColoursContext,
@@ -34,6 +30,8 @@ export function DashboardLayout() {
   // A newly imported layout may have fewer levels than the one picked
   const levelLimit =
     levelChoice !== null && levelChoice < levelCount ? levelChoice : null
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
+
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
     return `Imported ${itemCount} items from ${file.name}.`
@@ -43,6 +41,9 @@ export function DashboardLayout() {
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
 
+  function handleSelectOrder(order: Order) {
+    setSelectedOrder((current) => (current?.id === order.id ? null : order))
+  }
   const productColours = useLoadProductColours()
   const [binTypes, setBinTypes] = useState<BinTypes | null>(null)
   // Any import can change the types; without them bins stay uncoloured
@@ -133,7 +134,10 @@ export function DashboardLayout() {
             description="View warehouse orders and their products."
             className="min-h-0"
           >
-            <OrdersPanel />
+            <OrdersPanel
+              selectedOrderId={selectedOrder?.id ?? null}
+              onSelectOrder={handleSelectOrder}
+            />
           </Panel>
         </main>
       </div>
