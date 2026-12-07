@@ -15,11 +15,13 @@ export function WarehouseView({
   binTypes,
   productType,
   mapLayers,
+  levelLimit,
 }: {
   layout: LayoutFile | null | undefined
   binTypes: BinTypes | null
   productType: ProductTypeId | null
   mapLayers: MapLayersState
+  levelLimit: number | null
 }) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
@@ -37,6 +39,7 @@ export function WarehouseView({
         warehouse={warehouse}
         colors={colors}
         mapLayers={mapLayers}
+        levelLimit={levelLimit}
       />
     )
   if (layout === undefined) return null

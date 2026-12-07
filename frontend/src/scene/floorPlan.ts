@@ -14,6 +14,8 @@ export type Vec3 = [number, number, number]
 export interface Box {
   /** Location ID: rack `A-01`, level `A-01-x-3`, bin `A-01-2-3` (row-bay-bin-level). */
   id: string
+  /** 1-based level from the floor; racks span every level and have none. */
+  level?: number
   position: Vec3
   size: Vec3
 }
@@ -24,6 +26,8 @@ export interface RowLabel {
 }
 
 export interface Warehouse {
+  /** Most levels any rack has */
+  maxLevels: number
   rowLabels: RowLabel[]
   outline: LayoutFile['outline']
   unloading: { x: number; z: number }
@@ -57,12 +61,14 @@ export function parseLayout(file: LayoutFile): Warehouse {
       for (let l = 0; l < levels; l++) {
         boxes.levels.push({
           id: `${rackId}-x-${l + 1}`,
+          level: l + 1,
           position: [cx, levelY(l), cz],
           size: [rect.width, palletHeight, rect.depth],
         })
         for (let p = 0; p < bins; p++) {
           boxes.bins.push({
             id: `${rackId}-${p + 1}-${l + 1}`,
+            level: l + 1,
             position: [cx, levelY(l), rect.z + (p + 0.5) * slot],
             size: [PALLET.depth, palletHeight, PALLET.width],
           })
@@ -85,6 +91,7 @@ export function parseLayout(file: LayoutFile): Warehouse {
     Math.min(...zs) + size.depth / 2,
   ]
   return {
+    maxLevels: maxLevels(file),
     rowLabels,
     outline: file.outline,
     unloading: file.unloading,
@@ -102,6 +109,13 @@ export function binsIn(id: string, detail: Detail, binIds: string[]) {
   const [rack, level] = id.split('-x-')
   return binIds.filter(
     (bin) => bin.startsWith(`${rack}-`) && bin.endsWith(`-${level}`),
+  )
+}
+
+export function maxLevels(file: LayoutFile) {
+  return Math.max(
+    0,
+    ...file.rows.flatMap((row) => row.racks.map((r) => r.levels)),
   )
 }
 

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { LevelFilter } from '../features/LevelFilter.tsx'
+import { maxLevels } from '../scene/floorPlan.ts'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
@@ -23,6 +25,11 @@ export function DashboardLayout() {
     rackLabels: true,
     loadingDock: true,
   })
+  const [levelChoice, setLevelLimit] = useState<number | null>(null)
+  const levelCount = layout ? maxLevels(layout) : 0
+  // A newly imported layout may have fewer levels than the one picked
+  const levelLimit =
+    levelChoice !== null && levelChoice < levelCount ? levelChoice : null
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
     return `Imported ${itemCount} items from ${file.name}.`
@@ -93,6 +100,11 @@ export function DashboardLayout() {
             onChange={setProductType}
             binTypes={binTypes}
           />
+          <LevelFilter
+            value={levelLimit}
+            max={levelCount}
+            onChange={setLevelLimit}
+          />
           <MapLayers value={mapLayers} onChange={setMapLayers} />
         </Panel>
         <Panel
@@ -106,6 +118,7 @@ export function DashboardLayout() {
               binTypes={binTypes}
               productType={productType}
               mapLayers={mapLayers}
+              levelLimit={levelLimit}
             />
           </div>
         </Panel>
