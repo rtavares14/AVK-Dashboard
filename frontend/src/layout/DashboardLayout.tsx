@@ -93,7 +93,7 @@ export function DashboardLayout() {
           className="h-[70vh] lg:h-auto"
         >
           <div className="mt-4 min-h-0 flex-1">
-            <WarehouseView layout={layout} selectedOrder={selectedOrder} />
+            <WarehouseView layout={layout} />
           </div>
         </Panel>
 
