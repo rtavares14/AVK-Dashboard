@@ -91,6 +91,6 @@ test('serves the route and pick time of every order of the day', async () => {
 })
 
 test('answers 400 without a valid date', async () => {
-  expect((await fetch(`${ordersUrl}`)).status).toBe(400)
+  expect((await fetch(ordersUrl)).status).toBe(400)
   expect((await fetch(`${ordersUrl}?date=16-11`)).status).toBe(400)
 })

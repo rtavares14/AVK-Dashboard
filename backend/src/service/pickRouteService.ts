@@ -21,7 +21,7 @@ export interface Stop {
 }
 
 // Estimated seconds to pick one order, and what they are made of (FAVK-009)
-export interface PickTime {
+interface PickTime {
   // Bins visited; bins the layout does not have are not counted
   binCount: number
   driveS: number
@@ -63,9 +63,9 @@ function stopPoint(binCentre: Point, aisles: Segment[]): Point {
 }
 
 // What every order of a day shares, so a day loads the layout once
-export type PlanContext = ReturnType<typeof loadPlanContext>
+type PlanContext = ReturnType<typeof loadPlanContext>
 
-export function loadPlanContext() {
+function loadPlanContext() {
   const layout = findCurrentLayout()
   if (!layout) throw new Error('No layout has been imported yet.')
 
@@ -178,7 +178,7 @@ export function planOrderRoute(
 }
 
 // One order of a day with its route and pick time
-export interface OrderRoute extends Route {
+interface OrderRoute extends Route {
   orderId: number
   orderNo: string | null
 }
