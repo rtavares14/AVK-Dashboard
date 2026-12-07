@@ -25,19 +25,30 @@ interface Hover {
   y: number
 }
 
-export function WarehouseScene({
-  warehouse,
-  colors,
-  mapLayers,
-  levelLimit,
-}: {
+interface Props {
   warehouse: Warehouse
   /** Colour per location ID; missing IDs stay neutral */
   colors: Map<string, string> | null
   mapLayers: MapLayersState
   /** Highest level drawn; null draws all */
   levelLimit: number | null
-}) {
+  onBinClick?: (binCode: string) => void
+  sourceBinCode?: string | null
+  targetBinCode?: string | null
+}
+
+const SOURCE_COLOUR = '#2563eb'
+const TARGET_COLOUR = '#059669'
+
+export function WarehouseScene({
+  warehouse,
+  colors,
+  mapLayers,
+  levelLimit,
+  onBinClick,
+  sourceBinCode,
+  targetBinCode,
+}: Props) {
   const controlsRef = useRef<MapControls>(null)
   const labelElements = useLabelElements()
   const [mode, setMode] = useState<DetailMode>('auto')
@@ -74,8 +85,13 @@ export function WarehouseScene({
   )
 
   const colorOf = useCallback(
-    (id: string) => colors?.get(id) ?? NEUTRAL,
-    [colors],
+    (id: string) =>
+      id === sourceBinCode
+        ? SOURCE_COLOUR
+        : id === targetBinCode
+          ? TARGET_COLOUR
+          : (colors?.get(id) ?? NEUTRAL),
+    [colors, sourceBinCode, targetBinCode],
   )
 
   if (!HAS_WEBGL2) {
@@ -116,6 +132,11 @@ export function WarehouseScene({
           colorOf={colorOf}
           onHover={onHover}
           onSelect={(box) => setSelected({ id: box.id, detail })}
+          onPick={
+            detail === 'bins' && onBinClick
+              ? (box) => onBinClick(box.id)
+              : undefined
+          }
         />
         {hover && (
           <lineSegments

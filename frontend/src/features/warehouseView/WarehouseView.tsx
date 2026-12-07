@@ -12,7 +12,19 @@ import {
 import { HeatmapView } from '../heatmap/HeatmapView.tsx'
 import type { View } from './ViewSwitch.tsx'
 
-// undefined means the layout is still loading
+interface Props {
+  view: View
+  layout: LayoutFile | null | undefined
+  binTypes: BinTypes | null
+  productType: ProductTypeId | null
+  mapLayers: MapLayersState
+  levelLimit: number | null
+  date: string
+  onBinClick?: (binCode: string) => void
+  sourceBinCode?: string | null
+  targetBinCode?: string | null
+}
+
 export function WarehouseView({
   view,
   layout,
@@ -21,15 +33,10 @@ export function WarehouseView({
   mapLayers,
   levelLimit,
   date,
-}: {
-  view: View
-  layout: LayoutFile | null | undefined
-  binTypes: BinTypes | null
-  productType: ProductTypeId | null
-  mapLayers: MapLayersState
-  levelLimit: number | null
-  date: string
-}) {
+  onBinClick,
+  sourceBinCode,
+  targetBinCode,
+}: Props) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
     [layout],
@@ -57,12 +64,15 @@ export function WarehouseView({
         colors={colors}
         mapLayers={mapLayers}
         levelLimit={levelLimit}
+        onBinClick={onBinClick}
+        sourceBinCode={sourceBinCode}
+        targetBinCode={targetBinCode}
       />
     )
   if (layout === undefined) return null
   return (
     <p className="text-sm text-slate-500">
-      No layout has been imported yet. Use "Import layout file".
+      No layout has been imported yet. Use &quot;Import layout file&quot;.
     </p>
   )
 }

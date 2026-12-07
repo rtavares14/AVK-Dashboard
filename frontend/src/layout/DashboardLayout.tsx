@@ -5,12 +5,14 @@ import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { getTodayDate, OrdersPanel, type PlannedOrder } from './OrdersPanel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
+import { ScenarioPanel } from '../features/scenarios/ScenarioPanel.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { ViewSwitch, type View } from '../features/warehouseView/ViewSwitch.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
 import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
+import { useScenarios } from '../state/useScenarios.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
 import {
   ProductTypeFilter,
@@ -48,6 +50,7 @@ export function DashboardLayout() {
 
   const [selectedOrder, setSelectedOrder] = useState<PlannedOrder | null>(null)
 
+  const scenarios = useScenarios(layout != null)
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
     return `Imported ${itemCount} items from ${file.name}.`
@@ -78,8 +81,13 @@ export function DashboardLayout() {
         <DashboardHeader />
 
         <div className="flex h-16 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-6">
-          <ScenarioTabs />
-
+          <ScenarioTabs
+            scenarios={scenarios.scenarios}
+            activeId={scenarios.active?.id ?? null}
+            busy={scenarios.busy}
+            onSelect={scenarios.select}
+            onCreate={(name, copyFrom) => void scenarios.create(name, copyFrom)}
+          />
           <ImportFileButton
             label="Import layout file"
             accept=".json,application/json"
@@ -124,7 +132,14 @@ export function DashboardLayout() {
               </p>
             ),
         )}
-
+        {scenarios.error && (
+          <p
+            role="alert"
+            className="max-h-40 overflow-y-auto border-b border-red-200 bg-red-50 px-6 py-3 text-sm whitespace-pre-line text-red-800"
+          >
+            {scenarios.error}
+          </p>
+        )}
         <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[264px_minmax(0,1fr)_344px]">
           <Panel
             title="Layers"
@@ -160,21 +175,44 @@ export function DashboardLayout() {
                 mapLayers={mapLayers}
                 levelLimit={levelLimit}
                 date={selectedDate}
+                onBinClick={scenarios.clickBin}
+                sourceBinCode={scenarios.source?.binCode ?? null}
+                targetBinCode={scenarios.target?.binCode ?? null}
               />
             </div>
           </Panel>
-          <Panel
-            title="Orders"
-            description="View warehouse orders and their products."
-            className="min-h-0"
-          >
-            <OrdersPanel
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              selectedOrderId={selectedOrder?.orderId ?? null}
-              onSelectOrder={handleSelectOrder}
-            />
-          </Panel>
+          <div className="flex min-h-0 flex-col gap-4 sm:gap-6 lg:overflow-y-auto lg:pr-1">
+            <Panel
+              title="Orders"
+              description="View warehouse orders and their products."
+              className="min-h-0"
+            >
+              <OrdersPanel
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                selectedOrderId={selectedOrder?.orderId ?? null}
+                onSelectOrder={handleSelectOrder}
+              />
+            </Panel>
+            <Panel
+              title="Scenario"
+              description="Moves and items of the selected scenario."
+              className="shrink-0"
+            >
+              <ScenarioPanel
+                layoutReady={layout != null}
+                detail={scenarios.detail}
+                source={scenarios.source}
+                target={scenarios.target}
+                busy={scenarios.busy}
+                onUndo={() => void scenarios.undo()}
+                onPickRow={scenarios.pickRow}
+                onConfirmMove={() => void scenarios.confirmMove()}
+                onClearSelection={scenarios.clearSelection}
+                onClearTarget={scenarios.clearTarget}
+              />
+            </Panel>
+          </div>
         </main>
       </div>
     </ProductColoursContext>

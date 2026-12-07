@@ -1,4 +1,4 @@
-import { eq, max } from 'drizzle-orm'
+import { asc, eq, max } from 'drizzle-orm'
 import { getDatabase } from './database.ts'
 import { items, stock } from './schema.ts'
 
@@ -74,5 +74,23 @@ export function latestBinClasses() {
     .from(stock)
     .innerJoin(items, eq(items.itemNo, stock.itemNo))
     .where(eq(stock.snapshotDate, latest))
+    .all()
+}
+
+export function latestStockSnapshot() {
+  const latest = getDatabase()
+    .select({ date: max(stock.snapshotDate) })
+    .from(stock)
+    .get()?.date
+  if (!latest) return []
+
+  return getDatabase()
+    .select({
+      itemNo: stock.itemNo,
+      binCode: stock.binCode,
+    })
+    .from(stock)
+    .where(eq(stock.snapshotDate, latest))
+    .orderBy(asc(stock.binCode), asc(stock.itemNo))
     .all()
 }

@@ -7,6 +7,7 @@ import { itemRoutes } from './itemRoutes.ts'
 import { binRoutes } from './binRoutes.ts'
 import { settingsRoutes } from './settingsRoutes.ts'
 import { orderRoutes } from './orderRoutes.ts'
+import { scenarioRoutes } from './scenarioRoutes.ts'
 
 export const apiRoutes = Router()
 
@@ -18,3 +19,4 @@ apiRoutes.use('/items', itemRoutes)
 apiRoutes.use('/bins', binRoutes)
 apiRoutes.use('/settings', settingsRoutes)
 apiRoutes.use('/orders', orderRoutes)
+apiRoutes.use('/scenarios', scenarioRoutes)
