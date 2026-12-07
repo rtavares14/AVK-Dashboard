@@ -173,10 +173,10 @@ function importOrderRows(
   return db.transaction((tx) => {
     const itemMap = new Map<
       string,
-      { itemNo: string; description: string | null }
+      { itemNo: string; description: string | null; valueClass: string | null }
     >()
 
-    function addItem(itemNoValue: unknown, descriptionValue?: unknown): void {
+    function addItem(itemNoValue: unknown, descriptionValue?: unknown, valueClassValue?: unknown): void {
       const itemNo = normalizeItemNo(itemNoValue)
 
       if (!itemNo) {
@@ -185,9 +185,10 @@ function importOrderRows(
 
       const description = toSafeString(descriptionValue) || null
       const existing = itemMap.get(itemNo)
+      const valueClass = toSafeString(valueClassValue)
 
       if (!existing) {
-        itemMap.set(itemNo, { itemNo, description })
+        itemMap.set(itemNo, { itemNo, description, valueClass })
       } else if (!existing.description && description) {
         existing.description = description
       }
@@ -221,7 +222,7 @@ function importOrderRows(
         continue
       }
 
-      if (!orderNo.startsWith('SO') || !['PICK', 'SHIP'].includes(zoneCode)) {
+      if (!orderNo.startsWith('SO') || (binCode && zoneCode !== 'PICK')) {
         continue
       }
 

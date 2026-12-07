@@ -1,18 +1,21 @@
 import { findCurrentLayout } from '../datalayer/layoutStore.ts'
-import { findOrderBinCodes } from '../datalayer/orderStore.ts'
-import {
-  buildAisleGraph,
-  closestPoint,
-  distance,
-  shortestPath,
-  type Point,
-  type Segment,
-} from './aisleGraph.ts'
+import { findOrderLineBinCodes } from '../datalayer/orderStore.ts'
+import { findSettings } from '../datalayer/settingsStore.ts'
+import { buildAisleGraph, closestPoint, distance, shortestPath, type Point, type Segment } from './aisleGraph.ts'
 
 // One bin the forklift visits; levels of one position share a floor point
 export interface Stop {
   binCode: string
   point: Point
+}
+
+// Estimated seconds to pick one order, and what they are made of (FAVK-009)
+export interface PickTime {
+  driveS: number
+  levelS: number
+  handlingS: number
+  dockS: number
+  totalS: number
 }
 
 export interface Route {
@@ -22,6 +25,7 @@ export interface Route {
   lengthM: number
   // Bins of the order that the layout does not have
   unknownBinCodes: string[]
+  pickTime: PickTime
 }
 
 // Returns the stops in the order the forklift visits them
@@ -53,7 +57,8 @@ export function planOrderRoute(
   const layout = findCurrentLayout()
   if (!layout) throw new Error('No layout has been imported yet.')
 
-  const binCodes = findOrderBinCodes(orderId)
+  const lineBinCodes = findOrderLineBinCodes(orderId)
+  const settings = findSettings()
 
   const aisles: Segment[] = layout.aisles.map((aisle) => [
     { x: aisle.x1M, y: aisle.y1M },
@@ -69,7 +74,8 @@ export function planOrderRoute(
 
   const stops: Stop[] = []
   const unknownBinCodes: string[] = []
-  for (const binCode of binCodes) {
+  let levelS = 0
+  for (const binCode of new Set(lineBinCodes)) {
     const bin = bins.get(binCode)
     const rack = bin && racks.get(bin.rackCode)
     if (!bin || !rack) {
@@ -82,9 +88,11 @@ export function planOrderRoute(
       y: rack.yM + (bin.position - 0.5) * positionLengthM,
     }
     stops.push({ binCode, point: stopPoint(binCentre, aisles) })
+    levelS += settings.levelTimesS[bin.level - 1] ?? 0
   }
   if (stops.length === 0) {
-    return { stops, path: [], lengthM: 0, unknownBinCodes }
+    const pickTime = { driveS: 0, levelS: 0, handlingS: 0, dockS: 0, totalS: 0 }
+    return { stops, path: [], lengthM: 0, unknownBinCodes, pickTime }
   }
 
   const sequence = strategy(stops)
@@ -114,5 +122,19 @@ export function planOrderRoute(
   for (let index = 1; index < path.length; index++) {
     lengthM += distance(path[index - 1], path[index])
   }
-  return { stops: sequence, path, lengthM, unknownBinCodes }
+
+  // Handling is per order line, so two lines in one bin count twice
+  const driveS = lengthM / settings.forkliftSpeedMS
+  const handlingS =
+    lineBinCodes.filter((binCode) => bins.has(binCode)).length *
+    settings.handlingTimeS
+  const dockS = settings.dockTimeS
+  const pickTime = {
+    driveS,
+    levelS,
+    handlingS,
+    dockS,
+    totalS: driveS + levelS + handlingS + dockS,
+  }
+  return { stops: sequence, path, lengthM, unknownBinCodes, pickTime }
 }

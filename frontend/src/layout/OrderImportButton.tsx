@@ -6,8 +6,7 @@ interface OrderImportButtonProps {
   onImportComplete?: () => void | Promise<void>
 }
 
-const BUTTON =
-  'inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50'
+const BUTTON = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50'
 
 export function OrderImportButton({
   onImportComplete,
@@ -36,19 +35,14 @@ export function OrderImportButton({
     try {
       const result = await importOrders(file)
 
-      setMessage(
-        `Import completed: ${result.orderCount} orders processed and ${result.rowsImported} rows imported.`,
-      )
+      setMessage(`Import completed: ${result.orderCount} orders processed and ${result.rowsImported} rows imported.`,)
 
       await onImportComplete?.()
     } catch (error) {
       console.error('Orders import error:', error)
 
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : 'Failed to import the Picks file.',
-      )
+      setMessage(error instanceof Error ? error.message : 'Failed to import the Picks file.')
+
     } finally {
       setLoading(false)
       input.value = ''
