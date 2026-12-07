@@ -1,7 +1,14 @@
 import { findCurrentLayout } from '../datalayer/layoutStore.ts'
 import { findSettings } from '../datalayer/settingsStore.ts'
 import { planOrderRoute } from './pickRouteService.ts'
-import { buildAisleGraph, closestPoint, distance, shortestPath, type Point, type Segment } from './aisleGraph.ts'
+import {
+  buildAisleGraph,
+  closestPoint,
+  distance,
+  shortestPath,
+  type Point,
+  type Segment,
+} from './aisleGraph.ts'
 
 export interface OrderTimes {
   orderId: number
@@ -21,6 +28,7 @@ function pathLength(path: Point[]): number {
   return lengthM
 }
 
+// Define the estimate times based on planOrderRoute
 export function estimateOrderTimes(orderId: number): OrderTimes {
   const route = planOrderRoute(orderId)
 
@@ -36,12 +44,14 @@ export function estimateOrderTimes(orderId: number): OrderTimes {
 
   const layout = findCurrentLayout()
   if (!layout) {
+    // Confirm that the layout has been imported correctly.
     throw new Error('No layout has been imported yet.')
   }
 
   const settings = findSettings()
 
   if (settings.forkliftSpeedMS <= 0) {
+    // Confirm that the forklifts speed is correct.
     throw new Error('Forklift speed must be greater than zero.')
   }
 
@@ -60,6 +70,7 @@ export function estimateOrderTimes(orderId: number): OrderTimes {
     .reduce((a, b) => (distance(dock, a) <= distance(dock, b) ? a : b))
 
   const graph = buildAisleGraph(aisles, [
+    // Build the aisle graph based on the route of the pick.
     dockOnAisle,
     ...route.stops.map((stop) => stop.point),
   ])
@@ -73,11 +84,13 @@ export function estimateOrderTimes(orderId: number): OrderTimes {
     previousPoint = stop.point
   }
 
+  // Return all variables related to the path's time
   const returnPath = shortestPath(graph, previousPoint, dockOnAisle)
   const returnDistanceM = pathLength(returnPath) + distance(dockOnAisle, dock)
   const driveTimeS = outboundDistanceM / settings.forkliftSpeedMS
   const pickingTimeS = route.pickTime.levelS + route.pickTime.handlingS
-  const returnTimeS = returnDistanceM / settings.forkliftSpeedMS + route.pickTime.dockS
+  const returnTimeS =
+    returnDistanceM / settings.forkliftSpeedMS + route.pickTime.dockS
 
   return {
     orderId,

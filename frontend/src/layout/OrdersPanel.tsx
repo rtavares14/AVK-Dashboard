@@ -18,13 +18,6 @@ export interface Order {
   customerNo: string | null
   products: OrderProduct[]
 }
-
-interface OrdersResponse {
-  success: boolean
-  message: string
-  data: Order[]
-}
-
 export interface OrderTimes {
   orderId: number
   driveTimeS: number
@@ -32,13 +25,6 @@ export interface OrderTimes {
   returnTimeS: number
   totalTimeS: number
 }
-
-interface OrderTimesResponse {
-  success: boolean
-  message: string
-  data: OrderTimes
-}
-
 function getOrderBins(order: Order): string[] {
   return [
     ...new Set(
@@ -81,16 +67,6 @@ function isOrder(value: unknown): value is Order {
   )
 }
 
-function isOrdersResponse(value: unknown): value is OrdersResponse {
-  return (
-    isRecord(value) &&
-    typeof value.success === 'boolean' &&
-    typeof value.message === 'string' &&
-    Array.isArray(value.data) &&
-    value.data.every(isOrder)
-  )
-}
-
 function isOrderTimes(value: unknown): value is OrderTimes {
   if (!isRecord(value)) return false
 
@@ -103,13 +79,110 @@ function isOrderTimes(value: unknown): value is OrderTimes {
   )
 }
 
-function isOrderTimesResponse(value: unknown): value is OrderTimesResponse {
+function isApiResponse<T>(
+  value: unknown,
+  isData: (data: unknown) => data is T,
+): value is { success: boolean; message: string; data: T } {
   return (
     isRecord(value) &&
     typeof value.success === 'boolean' &&
     typeof value.message === 'string' &&
-    isOrderTimes(value.data)
+    isData(value.data)
   )
+}
+
+function isOrderArray(value: unknown): value is Order[] {
+  return Array.isArray(value) && value.every(isOrder)
+}
+
+function formatDuration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+  const remainingSeconds = Math.round(seconds % 60)
+
+  if (minutes === 0) return `${remainingSeconds}s`
+
+  return `${minutes}m ${remainingSeconds}s`
+}
+
+async function loadOrdersFromApi(): Promise<Order[]> {
+  const result: unknown = await apiGet<unknown>('/orders')
+
+  if (!isApiResponse(result, isOrderArray)) {
+    throw new Error('The backend returned an invalid orders response.')
+  }
+
+  if (!result.success) {
+    throw new Error(result.message || 'Failed to retrieve orders.')
+  }
+
+  return result.data
+}
+
+async function loadOrderTimes(orderId: number): Promise<OrderTimes> {
+  const result: unknown = await apiGet<unknown>(`/orders/${orderId}/times`)
+
+  if (!isApiResponse(result, isOrderTimes)) {
+    throw new Error('The backend returned an invalid order times response.')
+  }
+
+  if (!result.success) {
+    throw new Error(result.message || 'Failed to retrieve order times.')
+  }
+
+  return result.data
+}
+
+function OrderTimeBar({ times }: { times: OrderTimes }) {
+  const total = times.totalTimeS
+
+  const driveWidth = total > 0 ? (times.driveTimeS / total) * 100 : 0
+  const pickingWidth = total > 0 ? (times.pickingTimeS / total) * 100 : 0
+  const returnWidth = total > 0 ? (times.returnTimeS / total) * 100 : 0
+
+  return (
+    <div className="mt-2">
+      <div
+        className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+        aria-label={`Drive ${formatDuration(times.driveTimeS)}, picking ${formatDuration(times.pickingTimeS)}, return ${formatDuration(times.returnTimeS)}, total ${formatDuration(total)}`}
+      >
+        {/* Drive: dark blue */}
+        <div className="bg-blue-900" style={{ width: `${driveWidth}%` }} />
+
+        {/* Picking: blue */}
+        <div className="bg-blue-600" style={{ width: `${pickingWidth}%` }} />
+
+        {/* Return: light blue */}
+        <div className="bg-sky-300" style={{ width: `${returnWidth}%` }} />
+      </div>
+
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-600">
+        <span>
+          <span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-900" />
+          Drive: {formatDuration(times.driveTimeS)}
+        </span>
+
+        <span>
+          <span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-600" />
+          Picking: {formatDuration(times.pickingTimeS)}
+        </span>
+
+        <span>
+          <span className="mr-1 inline-block h-2 w-2 rounded-full bg-sky-300" />
+          Return: {formatDuration(times.returnTimeS)}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function getAvailableDates(orders: Order[]): string[] {
+  return [
+    ...new Set(
+      orders
+        .map((order) => order.pickDate?.slice(0, 10))
+        .filter((date): date is string => Boolean(date)),
+    ),
+  ].toSorted()
 }
 
 function formatDate(date: string): string {
@@ -119,22 +192,6 @@ function formatDate(date: string): string {
     month: 'long',
     year: 'numeric',
   })
-}
-
-async function loadOrdersFromApi(): Promise<Order[]> {
-  const result: unknown = await apiGet<unknown>('/orders')
-
-  if (!isOrdersResponse(result)) {
-    throw new Error(
-      'The backend returned an invalid orders response: ',
-    )
-  }
-
-  if (!result.success) {
-    throw new Error(result.message || 'Failed to retrieve orders.')
-  }
-
-  return result.data
 }
 
 export function OrdersPanel({
@@ -158,38 +215,27 @@ export function OrdersPanel({
 
     setOrderTimes({})
 
-    const timeResults = await Promise.allSettled(
-      fetchedOrders.map(async (order) => ({
-        orderId: order.id,
-        times: await loadOrderTimes(order.id),
-      })),
+    const results = await Promise.allSettled(
+      fetchedOrders.map((order) => loadOrderTimes(order.id)),
     )
 
-    const loadedTimes: Record<number, OrderTimes> = {}
-
-    for (const result of timeResults) {
-      if (result.status === 'fulfilled') {
-        loadedTimes[result.value.orderId] = result.value.times
-      }
-    }
-
-    setOrderTimes(loadedTimes)
-
-    const dates = [
-      ...new Set(
-        fetchedOrders
-          .map((order) => order.pickDate?.slice(0, 10))
-          .filter((date): date is string => Boolean(date)),
+    setOrderTimes(
+      Object.fromEntries(
+        results.flatMap((result) =>
+          result.status === 'fulfilled'
+            ? [[result.value.orderId, result.value]]
+            : [],
+        ),
       ),
-    ].toSorted()
+    )
 
-    setSelectedDate((currentDate) => {
-      if (currentDate && dates.includes(currentDate)) {
-        return currentDate
-      }
+    const dates = getAvailableDates(fetchedOrders)
 
-      return dates.at(-1) ?? null
-    })
+    setSelectedDate((currentDate) =>
+      currentDate && dates.includes(currentDate)
+        ? currentDate
+        : (dates.at(-1) ?? null),
+    )
   }, [])
 
   useEffect(() => {
@@ -220,13 +266,7 @@ export function OrdersPanel({
     }
   }, [fetchOrders])
 
-  const availableDates = [
-    ...new Set(
-      orders
-        .map((order) => order.pickDate?.slice(0, 10))
-        .filter((date): date is string => Boolean(date)),
-    ),
-  ].toSorted()
+  const availableDates = getAvailableDates(orders)
 
   const selectedDateIndex = selectedDate
     ? availableDates.indexOf(selectedDate)
@@ -236,84 +276,15 @@ export function OrdersPanel({
     (order) => order.pickDate?.slice(0, 10) === selectedDate,
   )
 
-  const filteredOrders = selectedOrders.filter((order) => {
-    const search = searchTerm.trim().toLowerCase()
+  const search = searchTerm.trim().toLowerCase()
 
-    if (!search) return true
-
-    return (
+  const filteredOrders = selectedOrders.filter(
+    (order) =>
+      !search ||
       order.orderNo.toLowerCase().includes(search) ||
       (order.customerNo ?? '').toLowerCase().includes(search) ||
-      getOrderBins(order).some((bin) => bin.toLowerCase().includes(search))
-    )
-  })
-
-  async function loadOrderTimes(orderId: number): Promise<OrderTimes> {
-    const result: unknown = await apiGet<unknown>(`/orders/${orderId}/times`)
-
-    if (!isOrderTimesResponse(result)) {
-      throw new Error('The backend returned an invalid order times response.')
-    }
-
-    if (!result.success) {
-      throw new Error(result.message || 'Failed to retrieve order times.')
-    }
-
-    return result.data
-  }
-
-  function formatDuration(seconds: number): string {
-    const minutes = Math.floor(seconds / 60)
-    const remainingSeconds = Math.round(seconds % 60)
-
-    if (minutes === 0) return `${remainingSeconds}s`
-
-    return `${minutes}m ${remainingSeconds}s`
-  }
-
-  function OrderTimeBar({ times }: { times: OrderTimes }) {
-    const total = times.totalTimeS
-
-    const driveWidth = total > 0 ? (times.driveTimeS / total) * 100 : 0
-    const pickingWidth = total > 0 ? (times.pickingTimeS / total) * 100 : 0
-    const returnWidth = total > 0 ? (times.returnTimeS / total) * 100 : 0
-
-    return (
-      <div className="mt-2">
-        <div
-          className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
-          role="img"
-          aria-label={`Drive ${formatDuration(times.driveTimeS)}, picking ${formatDuration(times.pickingTimeS)}, return ${formatDuration(times.returnTimeS)}, total ${formatDuration(total)}`}
-        >
-          {/* Drive: dark blue */}
-          <div className="bg-blue-900" style={{ width: `${driveWidth}%` }} />
-
-          {/* Picking: blue */}
-          <div className="bg-blue-600" style={{ width: `${pickingWidth}%` }} />
-
-          {/* Return: light blue */}
-          <div className="bg-sky-300" style={{ width: `${returnWidth}%` }} />
-        </div>
-
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-600">
-          <span>
-            <span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-900" />
-            Drive: {formatDuration(times.driveTimeS)}
-          </span>
-
-          <span>
-            <span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-600" />
-            Picking: {formatDuration(times.pickingTimeS)}
-          </span>
-
-          <span>
-            <span className="mr-1 inline-block h-2 w-2 rounded-full bg-sky-300" />
-            Return: {formatDuration(times.returnTimeS)}
-          </span>
-        </div>
-      </div>
-    )
-  }
+      getOrderBins(order).some((bin) => bin.toLowerCase().includes(search)),
+  )
 
   const previousDate = () => {
     if (selectedDateIndex > 0) {
@@ -450,9 +421,16 @@ export function OrdersPanel({
 
                           <p className="mt-1 text-slate-600">
                             <span className="font-medium text-slate-700">
-                              {'Type: ' + product.itemClass} ·{' '}
-                              {product.description?.trim() || product.itemNo}
+                              {product.itemNo}
                             </span>
+                            {' · '}
+                            {product.description?.trim() || 'No description'}
+                          </p>
+
+                          <p className="mt-1 text-slate-500">
+                            Type: {product.itemClass ?? 'Unclassified'}
+                            {' · '}
+                            Quantity: {product.quantity}
                           </p>
                         </div>
                       ))}
