@@ -212,6 +212,7 @@ export function DashboardLayout() {
                 productType={productType}
                 mapLayers={mapLayers}
                 levelLimit={levelLimit}
+                selectedOrder={selectedOrder}
                 date={selectedDate}
                 onBinClick={scenarios.clickBin}
                 placement={scenarios.detail?.placement ?? null}

@@ -1,5 +1,14 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, type ThreeEvent } from '@react-three/fiber'
+import {
+  BoxGeometry,
+  BufferGeometry,
+  CanvasTexture,
+  EdgesGeometry,
+  Line,
+  LineBasicMaterial,
+  Vector3,
+} from 'three'
 import { BoxGeometry, Color, EdgesGeometry } from 'three'
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import {
@@ -8,6 +17,7 @@ import {
   useOverlay,
   type BinMarker,
 } from './BinOverlay.tsx'
+import type { PlannedOrder } from '../layout/OrdersPanel.tsx'
 import { CameraController, DetailTracker } from './CameraController.tsx'
 import { DetailSwitch, type DetailMode } from './DetailSwitch.tsx'
 import { Floor } from './Floor.tsx'
@@ -20,6 +30,11 @@ import type { Box, Detail, Warehouse } from './floorPlan.ts'
 import type { MapLayersState } from '../features/MapLayers.tsx'
 
 const UNIT_EDGES = new EdgesGeometry(new BoxGeometry())
+const ROUTE_HEIGHT = 0.16
+const MARKER_COLOURS = { from: '#2563eb', to: '#059669' }
+const ORDER_HIGHLIGHT = '#f97316'
+const FADE = new Color('#eef2f7')
+
 // three.js needs WebGL2; without it the renderer throws and takes the whole page down.
 const HAS_WEBGL2 = Boolean(
   document.createElement('canvas').getContext('webgl2'),
@@ -33,37 +48,103 @@ interface Hover {
 }
 
 interface Props {
-  warehouse: Warehouse
-  /** Colour per location ID; missing IDs stay neutral */
-  colors: Map<string, string> | null
-  mapLayers: MapLayersState
-  /** Highest level drawn; null draws all */
-  levelLimit: number | null
-  onBinClick?: (binCode: string) => void
-  placement?: PlacementEntry[] | null
-  editing?: boolean
-  markers?: BinMarker[]
-  popup?: { binCode: string; content: ReactNode } | null
-  overlay?: ReactNode
-  fade?: boolean
+    warehouse: Warehouse
+    /** Colour per location ID; missing IDs stay neutral */
+    colors: Map<string, string> | null
+    mapLayers: MapLayersState
+    /** Highest level drawn; null draws all */
+    levelLimit: number | null
+    selectedOrder: PlannedOrder | null
+    onBinClick?: (binCode: string) => void
+    placement?: PlacementEntry[] | null
+    editing?: boolean
+    markers?: BinMarker[]
+    popup?: { binCode: string; content: ReactNode } | null
+    overlay?: ReactNode
+    fade?: boolean
 }
 
-const MARKER_COLOURS = { from: '#2563eb', to: '#059669' }
-const FADE = new Color('#eef2f7')
+function PickNumberMarker({
+                              position,
+                              numbers,
+                              binCode,
+                          }: {
+    position: [number, number, number]
+    numbers: number[]
+    binCode: string
+}) {
+    const label = numbers.length > 0 ? numbers.join(', ') : '?'
+
+    const texture = useMemo(() => {
+        const canvas = document.createElement('canvas')
+        canvas.width = 384
+        canvas.height = 128
+
+        const context = canvas.getContext('2d')
+        if (!context) return null
+
+        // Orange numbered circle
+        context.beginPath()
+        context.arc(64, 64, 59, 0, Math.PI * 2)
+        context.fillStyle = '#c2410c'
+        context.fill()
+
+        context.lineWidth = 6
+        context.strokeStyle = '#ffffff'
+        context.stroke()
+
+        context.fillStyle = '#ffffff'
+        context.textAlign = 'center'
+        context.textBaseline = 'middle'
+        context.font =
+            label.length > 4
+                ? 'bold 28px Arial'
+                : label.length > 2
+                    ? 'bold 36px Arial'
+                    : 'bold 48px Arial'
+
+        context.fillText(label, 64, 66, 108)
+
+        // Black bin-code label
+        context.fillStyle = '#111827'
+        context.fillRect(132, 25, 244, 78)
+
+        context.fillStyle = '#ffffff'
+        context.textAlign = 'center'
+        context.textBaseline = 'middle'
+        context.font = 'bold 32px Arial'
+        context.fillText(binCode, 254, 64, 224)
+
+        return new CanvasTexture(canvas)
+    }, [label, binCode])
+
+    useEffect(() => {
+        return () => texture?.dispose()
+    }, [texture])
+
+    if (!texture) return null
+
+    return (
+        <sprite position={position} scale={[6, 2, 2]}>
+            <spriteMaterial map={texture} transparent depthTest={false} />
+        </sprite>
+    )
+}
 
 export function WarehouseScene({
   warehouse,
   colors,
   mapLayers,
   levelLimit,
-  onBinClick,
-  placement,
-  editing = false,
-  markers = [],
-  popup = null,
-  overlay,
-  fade = false,
-}: Props) {
+                                   selectedOrder,
+                                   onBinClick,
+                                   placement,
+                                   editing = false,
+                                   markers = [],
+                                   popup = null,
+                                   overlay,
+                                   fade = false,
+                               }: Props) {
   const overlayRef = useOverlay()
   const controlsRef = useRef<MapControls>(null)
   const labelElements = useLabelElements()
@@ -86,6 +167,55 @@ export function WarehouseScene({
         : warehouse.boxes[detail].filter((b) => b.level! <= levelLimit),
     [warehouse, detail, levelLimit],
   )
+
+  const routeGeometry = useMemo(() => {
+    if (!selectedOrder || selectedOrder.path.length < 2) {
+      return null
+    }
+
+    return new BufferGeometry().setFromPoints(
+      selectedOrder.path.map(
+        (point) => new Vector3(point.x, ROUTE_HEIGHT, point.y),
+      ),
+    )
+  }, [selectedOrder])
+
+  useEffect(() => {
+    return () => routeGeometry?.dispose()
+  }, [routeGeometry])
+
+  const selectedBinIds = useMemo(
+    () => new Set(selectedOrder?.stops.map((stop) => stop.binCode) ?? []),
+    [selectedOrder],
+  )
+
+  const selectedRackIds = useMemo(() => {
+    const rackIds = new Set<string>()
+
+    for (const bin of warehouse.boxes.bins) {
+      if (!selectedBinIds.has(bin.id)) continue
+
+      // Rack IDs are the bin ID without its final bin and level segments.
+      const rackId = bin.id.replace(/-\\d+-\\d+$/, '')
+      rackIds.add(rackId)
+    }
+
+    return rackIds
+  }, [warehouse, selectedBinIds])
+
+  const selectedLevelIds = useMemo(() => {
+    const levelIds = new Set<string>()
+
+    for (const bin of warehouse.boxes.bins) {
+      if (!selectedBinIds.has(bin.id)) continue
+
+      const rackId = bin.id.replace(/-\\d+-\\d+$/, '')
+      levelIds.add(`${rackId}-x-${bin.level}`)
+    }
+
+    return levelIds
+  }, [warehouse, selectedBinIds])
+
   // Switching view unmounts the hovered box without a pointer-out event, so drop hovers from another view.
   const hover = pointer?.view === view ? pointer : null
 
@@ -100,36 +230,64 @@ export function WarehouseScene({
     [view],
   )
 
-  const binBoxes = useMemo(
-    () => new Map(warehouse.boxes.bins.map((box) => [box.id, box])),
-    [warehouse],
-  )
-
-  const markerKey = markers
-    .map((marker) => `${marker.tone}:${marker.binCode}`)
-    .join(',')
-  const colorOf = useMemo(() => {
-    const tones = new Map(
-      markerKey
-        .split(',')
-        .filter(Boolean)
-        .map((entry) => {
-          const [tone, binCode] = entry.split(':')
-          return [binCode, tone === 'from' ? 'from' : 'to'] as const
-        }),
+    const binBoxes = useMemo(
+        () => new Map(warehouse.boxes.bins.map((box) => [box.id, box])),
+        [warehouse],
     )
-    return (id: string) => {
-      const tone = tones.get(id)
-      if (tone) return MARKER_COLOURS[tone]
-      const colour = colors?.get(id) ?? NEUTRAL
-      return fade ? new Color(colour).lerp(FADE, 0.7) : colour
-    }
-  }, [colors, markerKey, fade])
 
-  const placedMarkers = markers.flatMap((marker) => {
-    const box = binBoxes.get(marker.binCode)
-    return box ? [{ ...marker, box }] : []
-  })
+    const markerTones = useMemo(() => {
+        const tones = new Map<string, 'from' | 'to'>()
+
+        for (const marker of markers) {
+            tones.set(
+                marker.binCode,
+                marker.tone === 'from' ? 'from' : 'to',
+            )
+        }
+
+        return tones
+    }, [markers])
+
+    const colorOf = useCallback(
+        (id: string) => {
+            // External marker colours take priority.
+            const tone = markerTones.get(id)
+
+            if (tone) {
+                return MARKER_COLOURS[tone]
+            }
+
+            if (
+                (detail === 'bins' && selectedBinIds.has(id)) ||
+                (detail === 'levels' && selectedLevelIds.has(id)) ||
+                (detail === 'racks' && selectedRackIds.has(id))
+            ) {
+                return ORDER_HIGHLIGHT
+            }
+
+            // Normal warehouse colours.
+            const colour = colors?.get(id) ?? NEUTRAL
+
+            // Optional fading.
+            return fade
+                ? new Color(colour).lerp(FADE, 0.7)
+                : colour
+        },
+        [
+            colors,
+            detail,
+            fade,
+            markerTones,
+            selectedBinIds,
+            selectedLevelIds,
+            selectedRackIds,
+        ],
+    )
+
+    const placedMarkers = markers.flatMap((marker) => {
+        const box = binBoxes.get(marker.binCode)
+        return box ? [{ ...marker, box }] : []
+    })
 
   if (!HAS_WEBGL2) {
     return (
@@ -157,6 +315,16 @@ export function WarehouseScene({
         />
         <DetailTracker controlsRef={controlsRef} onChange={setAutoStep} />
         <Floor warehouse={warehouse} showDock={mapLayers.loadingDock} />
+        {routeLine && <primitive object={routeLine} />}
+
+        {selectedOrder?.stops.map((stop, index) => (
+          <PickNumberMarker
+            key={`${stop.binCode}-${index}`}
+            position={[stop.point.x, ROUTE_HEIGHT + 0.2, stop.point.y]}
+            numbers={productNumbersByBin.get(stop.binCode.trim()) ?? []}
+            binCode={stop.binCode}
+          />
+        ))}
         {mapLayers.rackLabels && (
           <RowLabelTracker
             labels={warehouse.rowLabels}
