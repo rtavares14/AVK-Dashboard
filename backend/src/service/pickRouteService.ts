@@ -17,6 +17,9 @@ import {
 export interface Stop {
   binCode: string
   point: Point
+  // Seconds the forklift stands here: lifting to the level, then handling
+  levelS: number
+  handlingS: number
 }
 
 // Estimated seconds to pick one order, and what they are made of (FAVK-009)
@@ -112,8 +115,14 @@ export function planOrderRoute(
       x: rack.xM + rack.widthM / 2,
       y: rack.yM + (bin.position - 0.5) * positionLengthM,
     }
-    stops.push({ binCode, point: stopPoint(binCentre, aisles) })
-    levelS += settings.levelTimesS[bin.level - 1] ?? 0
+    const stopLevelS = settings.levelTimesS[bin.level - 1] ?? 0
+    stops.push({
+      binCode,
+      point: stopPoint(binCentre, aisles),
+      levelS: stopLevelS,
+      handlingS: settings.handlingTimeS,
+    })
+    levelS += stopLevelS
   }
   if (stops.length === 0) {
     const pickTime = {
@@ -167,31 +176,20 @@ export function planOrderRoute(
   return { stops: sequence, path, lengthM, unknownBinCodes, pickTime }
 }
 
-export interface OrderPickTime {
+// One order of a day with its route and pick time
+export interface OrderRoute extends Route {
   orderId: number
   orderNo: string | null
-  lengthM: number
-  pickTime: PickTime
-  unknownBinCodes: string[]
 }
 
-// The pick time of every order picked on `date` (YYYY-MM-DD) (FAVK-009)
-export function planDayPickTimes(date: string) {
+// The route and pick time of every order picked on `date` (YYYY-MM-DD)
+export function planDayRoutes(date: string) {
   const context = loadPlanContext()
-  const orders: OrderPickTime[] = findOrdersOnDate(date).map((order) => {
-    const { lengthM, pickTime, unknownBinCodes } = planOrderRoute(
-      order.id,
-      byBinCode,
-      context,
-    )
-    return {
-      orderId: order.id,
-      orderNo: order.orderNo,
-      lengthM,
-      pickTime,
-      unknownBinCodes,
-    }
-  })
+  const orders: OrderRoute[] = findOrdersOnDate(date).map((order) => ({
+    orderId: order.id,
+    orderNo: order.orderNo,
+    ...planOrderRoute(order.id, byBinCode, context),
+  }))
   const totalS = orders.reduce((sum, order) => sum + order.pickTime.totalS, 0)
   return { date, totalS, orders }
 }

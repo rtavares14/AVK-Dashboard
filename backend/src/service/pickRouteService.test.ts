@@ -131,6 +131,17 @@ test('estimates the pick time from the default settings', () => {
   expect(pickTime.totalS).toBeCloseTo(42.2 / 0.93 + 6 + 45 + 45)
 })
 
+test('gives each stop the time spent there', () => {
+  const { stops } = planOrderRoute(1)
+
+  // A-01-1-2 is level 2; the others are on the ground
+  expect(stops.map((stop) => [stop.levelS, stop.handlingS])).toEqual([
+    [6, 15],
+    [0, 15],
+    [0, 15],
+  ])
+})
+
 test('uses the strategy it is given', () => {
   const route = planOrderRoute(1, (stops) => byBinCode(stops).toReversed())
 
