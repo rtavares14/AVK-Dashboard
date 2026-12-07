@@ -16,13 +16,20 @@ export function RowLabelTracker({
   elements: Elements
 }) {
   useFrame(({ camera, size }) => {
+    // The renderer refreshes the camera matrix only when it draws, after this; without it labels trail a frame behind.
+    camera.updateMatrixWorld()
     labels.forEach((label, i) => {
       const el = elements.current[i]
       if (!el) return
       point.set(...label.position).project(camera)
-      const x = ((point.x + 1) / 2) * size.width
-      const y = ((1 - point.y) / 2) * size.height
-      el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`
+      // Whole pixels, so the text does not shimmer between sub-pixel positions
+      const x = Math.round(
+        ((point.x + 1) / 2) * size.width - el.offsetWidth / 2,
+      )
+      const y = Math.round(
+        ((1 - point.y) / 2) * size.height - el.offsetHeight / 2,
+      )
+      el.style.transform = `translate(${x}px, ${y}px)`
     })
   })
   return null
