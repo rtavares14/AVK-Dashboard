@@ -10,20 +10,27 @@ import {
   type ProductTypeId,
 } from '../ProductTypeFilter.tsx'
 
-// undefined means the layout is still loading
+interface Props {
+  layout: LayoutFile | null | undefined
+  binTypes: BinTypes | null
+  productType: ProductTypeId | null
+  mapLayers: MapLayersState
+  levelLimit: number | null
+  onBinClick?: (binCode: string) => void
+  sourceBinCode?: string | null
+  targetBinCode?: string | null
+}
+
 export function WarehouseView({
   layout,
   binTypes,
   productType,
   mapLayers,
   levelLimit,
-}: {
-  layout: LayoutFile | null | undefined
-  binTypes: BinTypes | null
-  productType: ProductTypeId | null
-  mapLayers: MapLayersState
-  levelLimit: number | null
-}) {
+  onBinClick,
+  sourceBinCode,
+  targetBinCode,
+}: Props) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
     [layout],
@@ -42,12 +49,15 @@ export function WarehouseView({
         colors={colors}
         mapLayers={mapLayers}
         levelLimit={levelLimit}
+        onBinClick={onBinClick}
+        sourceBinCode={sourceBinCode}
+        targetBinCode={targetBinCode}
       />
     )
   if (layout === undefined) return null
   return (
     <p className="text-sm text-slate-500">
-      No layout has been imported yet. Use "Import layout file".
+      No layout has been imported yet. Use &quot;Import layout file&quot;.
     </p>
   )
 }

@@ -199,6 +199,7 @@ export const scenarioMoves = sqliteTable('ScenarioMove', {
     .references(() => items.itemNo),
   fromBinCode: text('from_bin_code'),
   toBinCode: text('to_bin_code'),
+  swappedItemNo: text('swapped_item_no'),
 })
 
 // One row per uploaded file
