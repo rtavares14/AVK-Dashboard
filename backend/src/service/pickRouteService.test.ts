@@ -117,6 +117,19 @@ test('visits each bin once, in bin code order, along the aisles', () => {
   expect(route.lengthM).toBeCloseTo(42.2)
 })
 
+test('estimates the pick time from the default settings', () => {
+  const { pickTime } = planOrderRoute(1)
+
+  // 42.2 m at 2 m/s
+  expect(pickTime.driveS).toBeCloseTo(21.1)
+  // Only A-01-1-2 is above the ground level: 6 s for level 2
+  expect(pickTime.levelS).toBe(6)
+  // 4 lines with a known bin (A-01-1-2 twice) at 15 s each
+  expect(pickTime.handlingS).toBe(60)
+  expect(pickTime.dockS).toBe(45)
+  expect(pickTime.totalS).toBeCloseTo(132.1)
+})
+
 test('uses the strategy it is given', () => {
   const route = planOrderRoute(1, (stops) => byBinCode(stops).toReversed())
 
@@ -134,5 +147,6 @@ test('an order without known bins has no route', () => {
     path: [],
     lengthM: 0,
     unknownBinCodes: [],
+    pickTime: { driveS: 0, levelS: 0, handlingS: 0, dockS: 0, totalS: 0 },
   })
 })
