@@ -1,0 +1,140 @@
+import { findCurrentLayout } from '../datalayer/layoutStore.ts'
+import { findOrderLineBinCodes } from '../datalayer/orderStore.ts'
+import { findSettings } from '../datalayer/settingsStore.ts'
+import { buildAisleGraph, closestPoint, distance, shortestPath, type Point, type Segment } from './aisleGraph.ts'
+
+// One bin the forklift visits; levels of one position share a floor point
+export interface Stop {
+  binCode: string
+  point: Point
+}
+
+// Estimated seconds to pick one order, and what they are made of (FAVK-009)
+export interface PickTime {
+  driveS: number
+  levelS: number
+  handlingS: number
+  dockS: number
+  totalS: number
+}
+
+export interface Route {
+  stops: Stop[]
+  // Dock -> stops -> dock, only along the aisles
+  path: Point[]
+  lengthM: number
+  // Bins of the order that the layout does not have
+  unknownBinCodes: string[]
+  pickTime: PickTime
+}
+
+// Returns the stops in the order the forklift visits them
+export type PickSequenceStrategy = (stops: Stop[]) => Stop[]
+
+// A-01-1-2 before A-01-1-10: row, bay, position, level
+export const byBinCode: PickSequenceStrategy = (stops) =>
+  stops.toSorted((a, b) =>
+    a.binCode.localeCompare(b.binCode, undefined, { numeric: true }),
+  )
+
+// Racks have their length along y, so they are picked from aisles along y
+function stopPoint(binCentre: Point, aisles: Segment[]): Point {
+  const pickAisles = aisles.filter(
+    ([start, end]) => Math.abs(end.y - start.y) > Math.abs(end.x - start.x),
+  )
+  const options = pickAisles.map((aisle) => closestPoint(binCentre, aisle))
+  if (options.length === 0) throw new Error('The layout has no pick aisles.')
+  return options.reduce((a, b) =>
+    distance(binCentre, a) <= distance(binCentre, b) ? a : b,
+  )
+}
+
+// The route of one order in the current layout
+export function planOrderRoute(
+  orderId: number,
+  strategy: PickSequenceStrategy = byBinCode,
+): Route {
+  const layout = findCurrentLayout()
+  if (!layout) throw new Error('No layout has been imported yet.')
+
+  const lineBinCodes = findOrderLineBinCodes(orderId)
+  const settings = findSettings()
+
+  const aisles: Segment[] = layout.aisles.map((aisle) => [
+    { x: aisle.x1M, y: aisle.y1M },
+    { x: aisle.x2M, y: aisle.y2M },
+  ])
+  const racks = new Map(layout.racks.map((rack) => [rack.code, rack]))
+  const bins = new Map(layout.bins.map((bin) => [bin.code, bin]))
+  const positionCounts = new Map<string, number>()
+  for (const bin of layout.bins) {
+    const count = positionCounts.get(bin.rackCode) ?? 0
+    positionCounts.set(bin.rackCode, Math.max(count, bin.position))
+  }
+
+  const stops: Stop[] = []
+  const unknownBinCodes: string[] = []
+  let levelS = 0
+  for (const binCode of new Set(lineBinCodes)) {
+    const bin = bins.get(binCode)
+    const rack = bin && racks.get(bin.rackCode)
+    if (!bin || !rack) {
+      unknownBinCodes.push(binCode)
+      continue
+    }
+    const positionLengthM = rack.lengthM / positionCounts.get(rack.code)!
+    const binCentre = {
+      x: rack.xM + rack.widthM / 2,
+      y: rack.yM + (bin.position - 0.5) * positionLengthM,
+    }
+    stops.push({ binCode, point: stopPoint(binCentre, aisles) })
+    levelS += settings.levelTimesS[bin.level - 1] ?? 0
+  }
+  if (stops.length === 0) {
+    const pickTime = { driveS: 0, levelS: 0, handlingS: 0, dockS: 0, totalS: 0 }
+    return { stops, path: [], lengthM: 0, unknownBinCodes, pickTime }
+  }
+
+  const sequence = strategy(stops)
+  const dock = { x: layout.layout.dockXM, y: layout.layout.dockYM }
+  const dockOnAisle = aisles
+    .map((aisle) => closestPoint(dock, aisle))
+    .reduce((a, b) => (distance(dock, a) <= distance(dock, b) ? a : b))
+  const graph = buildAisleGraph(aisles, [
+    dockOnAisle,
+    ...sequence.map((stop) => stop.point),
+  ])
+
+  const waypoints = [
+    dockOnAisle,
+    ...sequence.map((stop) => stop.point),
+    dockOnAisle,
+  ]
+  const path = [dock, dockOnAisle]
+  for (let index = 1; index < waypoints.length; index++) {
+    path.push(
+      ...shortestPath(graph, waypoints[index - 1], waypoints[index]).slice(1),
+    )
+  }
+  path.push(dock)
+
+  let lengthM = 0
+  for (let index = 1; index < path.length; index++) {
+    lengthM += distance(path[index - 1], path[index])
+  }
+
+  // Handling is per order line, so two lines in one bin count twice
+  const driveS = lengthM / settings.forkliftSpeedMS
+  const handlingS =
+    lineBinCodes.filter((binCode) => bins.has(binCode)).length *
+    settings.handlingTimeS
+  const dockS = settings.dockTimeS
+  const pickTime = {
+    driveS,
+    levelS,
+    handlingS,
+    dockS,
+    totalS: driveS + levelS + handlingS + dockS,
+  }
+  return { stops: sequence, path, lengthM, unknownBinCodes, pickTime }
+}

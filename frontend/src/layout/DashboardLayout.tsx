@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
+import { OrdersPanel, type Order } from './OrdersPanel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
@@ -7,10 +9,10 @@ import { importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
-import { OrdersPanel } from './OrdersPanel.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
 
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
@@ -22,6 +24,10 @@ export function DashboardLayout() {
 
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
+
+  function handleSelectOrder(order: Order) {
+    setSelectedOrder((current) => (current?.id === order.id ? null : order))
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
@@ -87,7 +93,7 @@ export function DashboardLayout() {
           className="h-[70vh] lg:h-auto"
         >
           <div className="mt-4 min-h-0 flex-1">
-            <WarehouseView layout={layout} />
+            <WarehouseView layout={layout} selectedOrder={selectedOrder} />
           </div>
         </Panel>
 
@@ -96,7 +102,10 @@ export function DashboardLayout() {
           description="View warehouse orders and their products."
           className="min-h-0"
         >
-          <OrdersPanel />
+          <OrdersPanel
+            selectedOrderId={selectedOrder?.id ?? null}
+            onSelectOrder={handleSelectOrder}
+          />
         </Panel>
       </main>
     </div>
