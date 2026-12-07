@@ -18,6 +18,8 @@ export interface Stop {
 
 // Estimated seconds to pick one order, and what they are made of (FAVK-009)
 export interface PickTime {
+  // Bins visited; bins the layout does not have are not counted
+  binCount: number
   driveS: number
   levelS: number
   handlingS: number
@@ -98,7 +100,14 @@ export function planOrderRoute(
     levelS += settings.levelTimesS[bin.level - 1] ?? 0
   }
   if (stops.length === 0) {
-    const pickTime = { driveS: 0, levelS: 0, handlingS: 0, dockS: 0, totalS: 0 }
+    const pickTime = {
+      binCount: 0,
+      driveS: 0,
+      levelS: 0,
+      handlingS: 0,
+      dockS: 0,
+      totalS: 0,
+    }
     return { stops, path: [], lengthM: 0, unknownBinCodes, pickTime }
   }
 
@@ -130,13 +139,13 @@ export function planOrderRoute(
     lengthM += distance(path[index - 1], path[index])
   }
 
-  // Handling is per order line, so two lines in one bin count twice
+  // Handling is per bin visited, so two lines in one bin count once. The
+  // dock counts once per order.
   const driveS = lengthM / settings.forkliftSpeedMS
-  const handlingS =
-    lineBinCodes.filter((binCode) => bins.has(binCode)).length *
-    settings.handlingTimeS
+  const handlingS = stops.length * settings.handlingTimeS
   const dockS = settings.dockTimeS
   const pickTime = {
+    binCount: stops.length,
     driveS,
     levelS,
     handlingS,
