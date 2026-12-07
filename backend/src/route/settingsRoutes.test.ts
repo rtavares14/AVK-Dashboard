@@ -1,0 +1,81 @@
+import type { AddressInfo } from 'node:net'
+import express from 'express'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import { openDatabase, runMigrations } from '../datalayer/database.ts'
+import type { SettingsInput } from '../model/settings.ts'
+import { settingsRoutes } from './settingsRoutes.ts'
+
+const database = openDatabase(':memory:')
+let settingsUrl: string
+let stopServer: () => void
+
+const newSettings: SettingsInput = {
+  forkliftSpeedMS: 2.5,
+  levelTimesS: [0, 5, 9],
+  handlingTimeS: 20,
+  palletTimeS: 40,
+  dockTimeS: 60,
+  levelHeightM: 1.5,
+  colourA: '#111111',
+  colourB: '#222222',
+  colourC: '#333333',
+  colourEmpty: '#444444',
+  colourMixed: '#555555',
+  heatmapMediumFrom: 5,
+  heatmapHighFrom: 20,
+}
+
+beforeAll(() => {
+  runMigrations(database)
+  const server = express()
+    .use(express.json())
+    .use('/api/settings', settingsRoutes)
+    .listen(0)
+  const { port } = server.address() as AddressInfo
+  settingsUrl = `http://localhost:${port}/api/settings`
+  stopServer = () => void server.close()
+})
+
+afterAll(() => stopServer())
+
+async function putSettings(body: unknown) {
+  const response = await fetch(settingsUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return { status: response.status, body: await response.json() }
+}
+
+async function fetchSettings() {
+  return (await fetch(settingsUrl)).json()
+}
+
+test('serves the defaults before anything is saved', async () => {
+  expect(await fetchSettings()).toMatchObject({
+    forkliftSpeedMS: 2,
+    colourA: '#93c2b0',
+    palletTimeS: null,
+  })
+})
+
+test('saves the settings and serves them back', async () => {
+  expect((await putSettings(newSettings)).status).toBe(200)
+  expect(await fetchSettings()).toEqual({ id: 1, ...newSettings })
+})
+
+test('rejects wrong values and keeps the saved ones', async () => {
+  const { status, body } = await putSettings({
+    ...newSettings,
+    colourA: 'green',
+    heatmapHighFrom: 1,
+    extra: true,
+  })
+  expect(status).toBe(400)
+  expect(body.issues.map((issue: { path: string }) => issue.path)).toEqual([
+    'colourA',
+    'extra',
+    'heatmapHighFrom',
+  ])
+  expect(await fetchSettings()).toEqual({ id: 1, ...newSettings })
+})

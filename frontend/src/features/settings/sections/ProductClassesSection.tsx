@@ -6,7 +6,7 @@ type ColourKey =
   'colourA' | 'colourB' | 'colourC' | 'colourEmpty' | 'colourMixed'
 
 const COLOURS: { key: ColourKey; label: string; hint: string }[] = [
-  {key: 'colourA',label: 'Product A',hint: 'Most picked',},
+  { key: 'colourA', label: 'Product A', hint: 'Most picked' },
   { key: 'colourB', label: 'Product B', hint: 'Regularly picked' },
   { key: 'colourC', label: 'Product C', hint: 'Rarely picked' },
   { key: 'colourEmpty', label: 'Empty bin', hint: 'Empty bin location' },

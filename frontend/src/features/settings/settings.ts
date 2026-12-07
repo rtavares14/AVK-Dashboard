@@ -1,19 +1,9 @@
-// Mirrors the backend Settings row (backend/src/datalayer/schema.ts).
-export interface Settings {
-  forkliftSpeedMS: number
-  levelTimesS: number[]
-  handlingTimeS: number
-  palletTimeS: number
-  dockTimeS: number
-  levelHeightM: number
-  colourA: string
-  colourB: string
-  colourC: string
-  colourEmpty: string
-  colourMixed: string
-  heatmapMediumFrom: number
-  heatmapHighFrom: number
-}
+import type {
+  Settings,
+  StoredSettings,
+} from '../../services/settingsService.ts'
+
+export type { Settings }
 
 // Every section gets the settings and sends back only what it changed.
 export interface SectionProps {
@@ -37,4 +27,17 @@ export const DEFAULT_SETTINGS: Settings = {
   colourMixed: '#d99d8b',
   heatmapMediumFrom: 5,
   heatmapHighFrom: 20,
+}
+
+// Fills the columns that are still empty and drops the id, which the
+// backend does not accept back.
+export function withDefaults({ id: _id, ...stored }: StoredSettings): Settings {
+  return {
+    ...stored,
+    palletTimeS: stored.palletTimeS ?? DEFAULT_SETTINGS.palletTimeS,
+    levelHeightM: stored.levelHeightM ?? DEFAULT_SETTINGS.levelHeightM,
+    heatmapMediumFrom:
+      stored.heatmapMediumFrom ?? DEFAULT_SETTINGS.heatmapMediumFrom,
+    heatmapHighFrom: stored.heatmapHighFrom ?? DEFAULT_SETTINGS.heatmapHighFrom,
+  }
 }
