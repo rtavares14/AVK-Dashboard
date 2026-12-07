@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { BUTTON_OUTLINE, BUTTON_PRIMARY } from '../../components/styles.ts'
 import { SettingsHeader } from './SettingsHeader.tsx'
 import { SettingsNav } from './SettingsNav.tsx'
@@ -17,7 +19,9 @@ const SECTIONS = [
 ]
 
 export function SettingsPage() {
-  const { settings, change, reset, save, canSave, status } = useSettings()
+  const { settings, change, save, resetToDefaults, canSave, status } =
+    useSettings()
+  const [confirmReset, setConfirmReset] = useState(false)
   const section = { settings, onChange: change }
 
   return (
@@ -46,7 +50,12 @@ export function SettingsPage() {
             >
               {status?.text}
             </p>
-            <button type="button" onClick={reset} className={BUTTON_OUTLINE}>
+            <button
+              type="button"
+              disabled={!canSave}
+              onClick={() => setConfirmReset(true)}
+              className={BUTTON_OUTLINE}
+            >
               Reset to defaults
             </button>
             <a href="#dashboard" className={BUTTON_OUTLINE}>
@@ -60,6 +69,17 @@ export function SettingsPage() {
               Save changes
             </button>
           </footer>
+          <ConfirmDialog
+            open={confirmReset}
+            title="Reset to defaults?"
+            message="All settings go back to their default values and are saved right away. This cannot be undone."
+            confirmLabel="Yes, reset"
+            onConfirm={() => {
+              setConfirmReset(false)
+              void resetToDefaults()
+            }}
+            onCancel={() => setConfirmReset(false)}
+          />
         </form>
       </div>
     </div>

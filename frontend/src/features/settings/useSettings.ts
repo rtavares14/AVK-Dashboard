@@ -30,10 +30,10 @@ export function useSettings() {
   const change = (changes: Partial<Settings>) =>
     setSettings((current) => ({ ...current, ...changes }))
 
-  async function save() {
+  async function saveAndLeave(values: Settings) {
     setSaving(true)
     try {
-      await saveSettings(settings)
+      await saveSettings(values)
       // Back to the dashboard, which loads the saved colours again
       location.hash = 'dashboard'
     } catch (error) {
@@ -46,8 +46,8 @@ export function useSettings() {
   return {
     settings,
     change,
-    reset: () => setSettings(DEFAULT_SETTINGS),
-    save,
+    save: () => saveAndLeave(settings),
+    resetToDefaults: () => saveAndLeave(DEFAULT_SETTINGS),
     canSave: loaded && !saving,
     status,
   }
