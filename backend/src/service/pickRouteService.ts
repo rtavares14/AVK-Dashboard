@@ -1,5 +1,8 @@
 import { findCurrentLayout } from '../datalayer/layoutStore.ts'
-import { findOrderLineBinCodes } from '../datalayer/orderStore.ts'
+import {
+  findOrderLineBinCodes,
+  findOrdersOnDate,
+} from '../datalayer/orderStore.ts'
 import { findSettings } from '../datalayer/settingsStore.ts'
 import {
   buildAisleGraph,
@@ -58,16 +61,12 @@ function stopPoint(binCentre: Point, aisles: Segment[]): Point {
   )
 }
 
-// The route of one order in the current layout
-export function planOrderRoute(
-  orderId: number,
-  strategy: PickSequenceStrategy = byBinCode,
-): Route {
+// What every order of a day shares, so a day loads the layout once
+export type PlanContext = ReturnType<typeof loadPlanContext>
+
+export function loadPlanContext() {
   const layout = findCurrentLayout()
   if (!layout) throw new Error('No layout has been imported yet.')
-
-  const lineBinCodes = findOrderLineBinCodes(orderId)
-  const settings = findSettings()
 
   const aisles: Segment[] = layout.aisles.map((aisle) => [
     { x: aisle.x1M, y: aisle.y1M },
@@ -80,6 +79,23 @@ export function planOrderRoute(
     const count = positionCounts.get(bin.rackCode) ?? 0
     positionCounts.set(bin.rackCode, Math.max(count, bin.position))
   }
+  const dock = { x: layout.layout.dockXM, y: layout.layout.dockYM }
+  const dockOnAisle = aisles
+    .map((aisle) => closestPoint(dock, aisle))
+    .reduce((a, b) => (distance(dock, a) <= distance(dock, b) ? a : b))
+  const settings = findSettings()
+  return { aisles, racks, bins, positionCounts, dock, dockOnAisle, settings }
+}
+
+// The route of one order in the current layout
+export function planOrderRoute(
+  orderId: number,
+  strategy: PickSequenceStrategy = byBinCode,
+  context: PlanContext = loadPlanContext(),
+): Route {
+  const { aisles, racks, bins, positionCounts, dock, dockOnAisle, settings } =
+    context
+  const lineBinCodes = findOrderLineBinCodes(orderId)
 
   const stops: Stop[] = []
   const unknownBinCodes: string[] = []
@@ -112,10 +128,6 @@ export function planOrderRoute(
   }
 
   const sequence = strategy(stops)
-  const dock = { x: layout.layout.dockXM, y: layout.layout.dockYM }
-  const dockOnAisle = aisles
-    .map((aisle) => closestPoint(dock, aisle))
-    .reduce((a, b) => (distance(dock, a) <= distance(dock, b) ? a : b))
   const graph = buildAisleGraph(aisles, [
     dockOnAisle,
     ...sequence.map((stop) => stop.point),
@@ -153,4 +165,33 @@ export function planOrderRoute(
     totalS: driveS + levelS + handlingS + dockS,
   }
   return { stops: sequence, path, lengthM, unknownBinCodes, pickTime }
+}
+
+export interface OrderPickTime {
+  orderId: number
+  orderNo: string | null
+  lengthM: number
+  pickTime: PickTime
+  unknownBinCodes: string[]
+}
+
+// The pick time of every order picked on `date` (YYYY-MM-DD) (FAVK-009)
+export function planDayPickTimes(date: string) {
+  const context = loadPlanContext()
+  const orders: OrderPickTime[] = findOrdersOnDate(date).map((order) => {
+    const { lengthM, pickTime, unknownBinCodes } = planOrderRoute(
+      order.id,
+      byBinCode,
+      context,
+    )
+    return {
+      orderId: order.id,
+      orderNo: order.orderNo,
+      lengthM,
+      pickTime,
+      unknownBinCodes,
+    }
+  })
+  const totalS = orders.reduce((sum, order) => sum + order.pickTime.totalS, 0)
+  return { date, totalS, orders }
 }
