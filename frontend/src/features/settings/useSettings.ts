@@ -33,8 +33,9 @@ export function useSettings() {
   async function save() {
     setSaving(true)
     try {
-      setSettings(withDefaults(await saveSettings(settings)))
-      setStatus({ ok: true, text: 'Settings saved.' })
+      await saveSettings(settings)
+      // Back to the dashboard, which loads the saved colours again
+      location.hash = 'dashboard'
     } catch (error) {
       setStatus({ ok: false, text: errorText(error) })
     } finally {
