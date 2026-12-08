@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { getDatabase } from './database.ts'
 import { settings } from './schema.ts'
 
-type Settings = typeof settings.$inferSelect
+export type Settings = typeof settings.$inferSelect
 
 // Row 1 is created by a migration, so it is always there.
 export function findSettings(): Settings {
