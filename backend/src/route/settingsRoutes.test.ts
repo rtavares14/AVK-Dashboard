@@ -54,7 +54,8 @@ test('serves the defaults before anything is saved', async () => {
   expect(await fetchSettings()).toMatchObject({
     forkliftSpeedMS: 2,
     colourA: '#93c2b0',
-    levelHeightM: null,
+    levelHeightM: 1.2,
+    heatmapHighFrom: 20,
   })
 })
 
@@ -77,4 +78,15 @@ test('rejects wrong values and keeps the saved ones', async () => {
     'heatmapHighFrom',
   ])
   expect(await fetchSettings()).toEqual({ id: 1, ...newSettings })
+})
+
+test('resets every value to the database defaults', async () => {
+  const response = await fetch(`${settingsUrl}/reset`, { method: 'POST' })
+  const defaults = await response.json()
+  expect(defaults).toMatchObject({
+    id: 1,
+    forkliftSpeedMS: 2,
+    levelHeightM: 1.2,
+  })
+  expect(await fetchSettings()).toEqual(defaults)
 })

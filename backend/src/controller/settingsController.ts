@@ -1,5 +1,9 @@
 import type { Request, Response } from 'express'
-import { findSettings, saveSettings } from '../datalayer/settingsStore.ts'
+import {
+  findSettings,
+  resetSettings,
+  saveSettings,
+} from '../datalayer/settingsStore.ts'
 import { settingsSchema } from '../model/settings.ts'
 
 export function getSettings(_req: Request, res: Response) {
@@ -24,4 +28,8 @@ export function updateSettings(req: Request, res: Response) {
     return
   }
   res.json(saveSettings(result.data))
+}
+
+export function resetToDefaults(_req: Request, res: Response) {
+  res.json(resetSettings())
 }

@@ -18,3 +18,11 @@ export function saveSettings(values: SettingsInput): Settings {
     .returning()
     .get()!
 }
+
+// A new row 1 gets every value from the column defaults in schema.ts.
+export function resetSettings(): Settings {
+  return getDatabase().transaction((tx) => {
+    tx.delete(settings).where(eq(settings.id, 1)).run()
+    return tx.insert(settings).values({ id: 1 }).returning().get()
+  })
+}

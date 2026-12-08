@@ -1,43 +1,36 @@
 import { useEffect, useState } from 'react'
 import { errorText } from '../../services/apiClient.ts'
-import { getSettings, saveSettings } from '../../services/settingsService.ts'
-import { DEFAULT_SETTINGS, withDefaults, type Settings } from './settings.ts'
-
-type Status = { ok: boolean; text: string } | null
+import {
+  getSettings,
+  resetSettings,
+  saveSettings,
+} from '../../services/settingsService.ts'
+import type { Settings } from './settings.ts'
 
 // Loads the saved settings and keeps the edits until they are saved.
 export function useSettings() {
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS)
-  // Saving before the load finishes would overwrite the saved values
-  const [loaded, setLoaded] = useState(false)
+  // null until loaded, so nothing can be saved over the stored values
+  const [settings, setSettings] = useState<Settings | null>(null)
   const [saving, setSaving] = useState(false)
-  const [status, setStatus] = useState<Status>(null)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    getSettings().then(
-      (stored) => {
-        setSettings(withDefaults(stored))
-        setLoaded(true)
-      },
-      (error) =>
-        setStatus({
-          ok: false,
-          text: `Could not load the settings: ${errorText(error)}`,
-        }),
+    getSettings().then(setSettings, (e) =>
+      setError(`Could not load the settings: ${errorText(e)}`),
     )
   }, [])
 
   const change = (changes: Partial<Settings>) =>
-    setSettings((current) => ({ ...current, ...changes }))
+    setSettings((current) => current && { ...current, ...changes })
 
-  async function saveAndLeave(values: Settings) {
+  async function runAndLeave(request: () => Promise<void>) {
     setSaving(true)
     try {
-      await saveSettings(values)
+      await request()
       // Back to the dashboard, which loads the saved colours again
       location.hash = 'dashboard'
-    } catch (error) {
-      setStatus({ ok: false, text: errorText(error) })
+    } catch (e) {
+      setError(errorText(e))
     } finally {
       setSaving(false)
     }
@@ -46,9 +39,9 @@ export function useSettings() {
   return {
     settings,
     change,
-    save: () => saveAndLeave(settings),
-    resetToDefaults: () => saveAndLeave(DEFAULT_SETTINGS),
-    canSave: loaded && !saving,
-    status,
+    save: () => runAndLeave(() => saveSettings(settings!)),
+    resetToDefaults: () => runAndLeave(resetSettings),
+    canSave: settings !== null && !saving,
+    error,
   }
 }

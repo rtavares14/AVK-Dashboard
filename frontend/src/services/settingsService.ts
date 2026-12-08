@@ -1,4 +1,4 @@
-import { apiGet, apiPut } from './apiClient.ts'
+import { apiGet, apiPost, apiPut } from './apiClient.ts'
 
 // Mirrors backend/src/model/settings.ts
 export interface Settings {
@@ -16,17 +16,19 @@ export interface Settings {
   heatmapHighFrom: number
 }
 
-type NullableKey = 'levelHeightM' | 'heatmapMediumFrom' | 'heatmapHighFrom'
-
-// The database row: these columns stay empty until the first save
-export type StoredSettings = Omit<Settings, NullableKey> & {
-  id: number
-} & { [K in NullableKey]: number | null }
-
-export function getSettings(): Promise<StoredSettings> {
-  return apiGet<StoredSettings>('/settings')
+// The backend sends the row id too, but does not accept it back
+export async function getSettings(): Promise<Settings> {
+  const { id: _id, ...settings } = await apiGet<Settings & { id: number }>(
+    '/settings',
+  )
+  return settings
 }
 
-export function saveSettings(settings: Settings): Promise<StoredSettings> {
-  return apiPut<StoredSettings>('/settings', settings)
+export async function saveSettings(settings: Settings): Promise<void> {
+  await apiPut('/settings', settings)
+}
+
+// The defaults live in the database
+export async function resetSettings(): Promise<void> {
+  await apiPost('/settings/reset', {})
 }

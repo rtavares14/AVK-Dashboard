@@ -19,10 +19,9 @@ const SECTIONS = [
 ]
 
 export function SettingsPage() {
-  const { settings, change, save, resetToDefaults, canSave, status } =
+  const { settings, change, save, resetToDefaults, canSave, error } =
     useSettings()
   const [confirmReset, setConfirmReset] = useState(false)
-  const section = { settings, onChange: change }
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900">
@@ -36,19 +35,21 @@ export function SettingsPage() {
             void save()
           }}
         >
-          <ProductClassesSection {...section} />
-          <ForkliftSection {...section} />
-          <RackLevelsSection {...section} />
-          <HandlingSection {...section} />
-          <HeatMapSection {...section} />
+          {settings && (
+            <>
+              <ProductClassesSection settings={settings} onChange={change} />
+              <ForkliftSection settings={settings} onChange={change} />
+              <RackLevelsSection settings={settings} onChange={change} />
+              <HandlingSection settings={settings} onChange={change} />
+              <HeatMapSection settings={settings} onChange={change} />
+            </>
+          )}
           <footer className="flex flex-wrap items-center gap-3 py-6">
             <p
-              role={status?.ok === false ? 'alert' : 'status'}
-              className={`mr-auto text-sm whitespace-pre-line ${
-                status?.ok === false ? 'text-red-700' : 'text-slate-500'
-              }`}
+              role="alert"
+              className="mr-auto text-sm whitespace-pre-line text-red-700"
             >
-              {status?.text}
+              {error}
             </p>
             <button
               type="button"
