@@ -2,8 +2,8 @@
 PRAGMA foreign_keys=OFF;--> statement-breakpoint
 CREATE TABLE `__new_Settings` (
 	`id` integer PRIMARY KEY,
-	`forklift_speed_m_s` real DEFAULT 2 NOT NULL,
-	`level_times_s` text DEFAULT '[0,6,10,15,23,27,30,32]' NOT NULL,
+	`forklift_speed_m_s` real DEFAULT 0.93 NOT NULL,
+	`level_times_s` text DEFAULT '[0,6,10,15,27,27,30,32]' NOT NULL,
 	`handling_time_s` real DEFAULT 15 NOT NULL,
 	`dock_time_s` real DEFAULT 45 NOT NULL,
 	`level_height_m` real DEFAULT 1.2 NOT NULL,

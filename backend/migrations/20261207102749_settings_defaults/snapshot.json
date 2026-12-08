@@ -658,7 +658,7 @@
       "type": "real",
       "notNull": true,
       "autoincrement": false,
-      "default": "2",
+      "default": "0.93",
       "generated": null,
       "entityType": "columns"
     },
@@ -668,7 +668,7 @@
       "type": "text",
       "notNull": true,
       "autoincrement": false,
-      "default": "'[0,6,10,15,23,27,30,32]'",
+      "default": "'[0,6,10,15,27,27,30,32]'",
       "generated": null,
       "entityType": "columns"
     },
