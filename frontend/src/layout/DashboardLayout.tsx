@@ -11,7 +11,11 @@ import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
-import { ProductTypeFilter, type BinTypes, type ProductTypeId } from '../features/ProductTypeFilter.tsx'
+import {
+  ProductTypeFilter,
+  type BinTypes,
+  type ProductTypeId,
+} from '../features/ProductTypeFilter.tsx'
 import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 
 export function DashboardLayout() {

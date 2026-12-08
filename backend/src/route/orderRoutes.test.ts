@@ -1,213 +1,96 @@
 import type { AddressInfo } from 'node:net'
 import express from 'express'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { utils, write } from 'xlsx'
 import { openDatabase, runMigrations } from '../datalayer/database.ts'
 import { items, orderLines, orders } from '../datalayer/schema.ts'
+import { importLayoutFile } from '../service/layoutService.ts'
 import { orderRoutes } from './orderRoutes.ts'
 
 const database = openDatabase(':memory:')
 let ordersUrl: string
 let stopServer: () => void
 
-const REQUIRED_COLUMNS = [
-  'Registering Date',
-  'Entry Type',
-  'Location Code',
-  'Zone Code',
-  'Bin Code',
-  'Item No.',
-  'Description',
-  'Quantity',
-  'Source No.',
-  'Entry No.',
-]
-
 beforeAll(() => {
   runMigrations(database)
+  importLayoutFile(
+    JSON.stringify({
+      warehouse: 'TEST',
+      name: 'Test hall',
+      outline: [
+        [0, 0],
+        [6, 0],
+        [6, 10],
+        [0, 10],
+      ],
+      unloading: { x: 4, z: 9 },
+      aisles: [
+        {
+          id: 'A',
+          path: [
+            [4, 1],
+            [4, 9],
+          ],
+        },
+      ],
+      rows: [
+        {
+          id: 'A',
+          racks: [{ bay: '01', x: 2, z: 1, width: 1.2, depth: 2, levels: 2 }],
+        },
+      ],
+    }),
+    null,
+  )
+  database.insert(items).values({ itemNo: '1001', description: 'Bolt' }).run()
+  database
+    .insert(orders)
+    .values([
+      { id: 1, orderNo: 'SO1', pickDate: '2026-11-16' },
+      { id: 2, orderNo: 'SO2', pickDate: '2026-11-16' },
+      { id: 3, orderNo: 'SO3', pickDate: '2026-11-17' },
+    ])
+    .run()
+  database
+    .insert(orderLines)
+    .values([
+      { orderId: 1, itemNo: '1001', binCode: 'A-01-1-2' },
+      { orderId: 1, itemNo: '1001', binCode: null },
+      { orderId: 2, itemNo: '1001', binCode: 'OPSLAG' },
+      { orderId: 3, itemNo: '1001', binCode: 'A-01-1-1' },
+    ])
+    .run()
 
   const server = express().use('/api/orders', orderRoutes).listen(0)
   const { port } = server.address() as AddressInfo
-
   ordersUrl = `http://localhost:${port}/api/orders`
   stopServer = () => void server.close()
 })
 
 afterAll(() => stopServer())
 
-function excelFile(rows: unknown[][]): Buffer {
-  const workbook = utils.book_new()
-
-  utils.book_append_sheet(workbook, utils.aoa_to_sheet(rows), 'Picks')
-
-  return write(workbook, { type: 'buffer', bookType: 'xlsx' })
-}
-
-async function uploadOrders(rows: unknown[][]) {
-  const response = await fetch(`${ordersUrl}?filename=Picks.xlsx`, {
-    method: 'POST',
-    body: new Uint8Array(excelFile(rows)),
-  })
-
-  return {
-    status: response.status,
-    body: await response.json(),
-  }
-}
-
-function storedOrders() {
-  return database.select().from(orders).all()
-}
-
-function storedOrderLines() {
-  return database.select().from(orderLines).all()
-}
-
-function storedItems() {
-  return database.select().from(items).all()
-}
-
-test('imports Picks rows and groups products into orders', async () => {
-  const { status, body } = await uploadOrders([
-    REQUIRED_COLUMNS,
-    [
-      '2026-11-25',
-      'Sale',
-      'MAIN',
-      'PICK',
-      'A-01',
-      '1001',
-      'Bolt',
-      2,
-      'SO1001',
-      1,
-    ],
-    [
-      '2026-11-25',
-      'Sale',
-      'MAIN',
-      'PICK',
-      'A-02',
-      '1002',
-      'Nut',
-      3,
-      'SO1001',
-      2,
-    ],
-  ])
-
-  expect(status).toBe(201)
-  expect(body).toEqual({
-    orderCount: 1,
-    rowsImported: 5,
-  })
-
-  expect(storedOrders()).toHaveLength(1)
-  expect(storedOrderLines()).toHaveLength(2)
-  expect(storedItems()).toHaveLength(2)
-
-  expect(storedOrders()[0]).toMatchObject({
-    orderNo: 'SO1001',
-    pickDate: '2026-11-25',
-  })
-})
-
-test('returns orders with their associated products', async () => {
-  const response = await fetch(ordersUrl)
-  const body = await response.json()
-
+test('serves the route and pick time of every order of the day', async () => {
+  const response = await fetch(`${ordersUrl}?date=2026-11-16`)
   expect(response.status).toBe(200)
+  const day = await response.json()
 
-  expect(body).toMatchObject({
-    success: true,
-    message: 'Orders retrieved successfully.',
-  })
-
-  expect(body.data).toHaveLength(1)
-
-  expect(body.data[0]).toMatchObject({
-    orderNo: 'SO1001',
-    pickDate: '2026-11-25',
-    products: [
-      {
-        itemNo: '1001',
-        description: 'Bolt',
-        binCode: 'A-01',
-        quantity: 2,
-      },
-      {
-        itemNo: '1002',
-        description: 'Nut',
-        binCode: 'A-02',
-        quantity: 3,
-      },
-    ],
-  })
-})
-
-test('names missing columns and keeps the existing data', async () => {
-  const { status, body } = await uploadOrders([['Source No.', 'Item No.']])
-
-  expect(status).toBe(400)
-
-  expect(body.message).toContain('Picks.xlsx')
-
-  expect(body.issues).toEqual(
-    REQUIRED_COLUMNS.filter(
-      (column) => !['Source No.', 'Item No.'].includes(column),
-    ).map((column) => ({
-      path: 'row 1',
-      message: `has no "${column}" column`,
-    })),
+  expect(day.orders.map((order: { orderNo: string }) => order.orderNo)).toEqual(
+    ['SO1', 'SO2'],
   )
-
-  expect(storedOrders()).toHaveLength(1)
-  expect(storedOrderLines()).toHaveLength(2)
-  expect(storedItems()).toHaveLength(2)
+  // SO1: 15 m at 0.93 m/s + level 2 + one bin + dock
+  const so1 = 15 / 0.93 + 6 + 15 + 45
+  expect(day.orders[0].lengthM).toBeCloseTo(15)
+  expect(
+    day.orders[0].stops.map((stop: { binCode: string }) => stop.binCode),
+  ).toEqual(['A-01-1-2'])
+  expect(day.orders[0].path.length).toBeGreaterThan(0)
+  expect(day.orders[0].pickTime.totalS).toBeCloseTo(so1)
+  // SO2 only has a bin the layout does not have
+  expect(day.orders[1].pickTime.totalS).toBe(0)
+  expect(day.orders[1].unknownBinCodes).toEqual(['OPSLAG'])
+  expect(day.totalS).toBeCloseTo(so1)
 })
 
-test('rejects an empty request body', async () => {
-  const response = await fetch(`${ordersUrl}?filename=Picks.xlsx`, {
-    method: 'POST',
-  })
-
-  const body = await response.json()
-
-  expect(response.status).toBe(400)
-  expect(body.message).toContain('send the Excel file as the request body.')
-  expect(body.issues).toEqual([])
-
-  expect(storedOrders()).toHaveLength(1)
-  expect(storedOrderLines()).toHaveLength(2)
-})
-
-test('rejects a file with the wrong extension', async () => {
-  const response = await fetch(`${ordersUrl}?filename=Picks.csv`, {
-    method: 'POST',
-    body: new Uint8Array(
-      excelFile([
-        REQUIRED_COLUMNS,
-        [
-          '2026-11-25',
-          'Sale',
-          'MAIN',
-          'PICK',
-          'A-03',
-          '1003',
-          'Pin',
-          1,
-          'SO1002',
-          3,
-        ],
-      ]),
-    ),
-  })
-
-  const body = await response.json()
-
-  expect(response.status).toBe(400)
-  expect(body.message).toContain('the file must be an .xlsx file.')
-
-  expect(storedOrders()).toHaveLength(1)
-  expect(storedOrderLines()).toHaveLength(2)
+test('answers 400 without a valid date', async () => {
+  expect((await fetch(ordersUrl)).status).toBe(400)
+  expect((await fetch(`${ordersUrl}?date=16-11`)).status).toBe(400)
 })

@@ -1,5 +1,5 @@
 import { findCurrentLayout } from '../datalayer/layoutStore.ts'
-import { findOrderLineBinCodes } from '../datalayer/orderStore.ts'
+import { findOrderBinLines, findOrdersOnDate } from '../datalayer/orderStore.ts'
 import { findSettings } from '../datalayer/settingsStore.ts'
 import {
   buildAisleGraph,
@@ -10,14 +10,20 @@ import {
   type Segment,
 } from './aisleGraph.ts'
 
-// One bin the forklift visits; levels of one position share a floor point.
+// One bin the forklift visits; levels of one position share a floor point
 export interface Stop {
   binCode: string
   point: Point
+  // Seconds the forklift stands here: lifting to the level once, then
+  // handling once per different item
+  levelS: number
+  handlingS: number
 }
 
 // Estimated seconds to pick one order, and what they are made of (FAVK-009)
-export interface PickTime {
+interface PickTime {
+  // Bins visited; bins the layout does not have are not counted
+  binCount: number
   driveS: number
   levelS: number
   handlingS: number
@@ -27,24 +33,24 @@ export interface PickTime {
 
 export interface Route {
   stops: Stop[]
-  // Dock -> stops -> dock, only along the aisles.
+  // Dock -> stops -> dock, only along the aisles
   path: Point[]
   lengthM: number
-  // Bins of the order that the layout does not have.
+  // Bins of the order that the layout does not have
   unknownBinCodes: string[]
   pickTime: PickTime
 }
 
-// Returns the stops in the order the forklift visits them.
+// Returns the stops in the order the forklift visits them
 export type PickSequenceStrategy = (stops: Stop[]) => Stop[]
 
-// A-01-1-2 before A-01-1-10: row, bay, position, level.
+// A-01-1-2 before A-01-1-10: row, bay, position, level
 export const byBinCode: PickSequenceStrategy = (stops) =>
   stops.toSorted((a, b) =>
     a.binCode.localeCompare(b.binCode, undefined, { numeric: true }),
   )
 
-// Racks have their length along y, so they are picked from aisles along y.
+// Racks have their length along y, so they are picked from aisles along y
 function stopPoint(binCentre: Point, aisles: Segment[]): Point {
   const pickAisles = aisles.filter(
     ([start, end]) => Math.abs(end.y - start.y) > Math.abs(end.x - start.x),
@@ -56,16 +62,12 @@ function stopPoint(binCentre: Point, aisles: Segment[]): Point {
   )
 }
 
-// The route of one order in the current layout.
-export function planOrderRoute(
-  orderId: number,
-  strategy: PickSequenceStrategy = byBinCode,
-): Route {
+// What every order of a day shares, so a day loads the layout once
+type PlanContext = ReturnType<typeof loadPlanContext>
+
+function loadPlanContext() {
   const layout = findCurrentLayout()
   if (!layout) throw new Error('No layout has been imported yet.')
-
-  const lineBinCodes = findOrderLineBinCodes(orderId)
-  const settings = findSettings()
 
   const aisles: Segment[] = layout.aisles.map((aisle) => [
     { x: aisle.x1M, y: aisle.y1M },
@@ -78,11 +80,32 @@ export function planOrderRoute(
     const count = positionCounts.get(bin.rackCode) ?? 0
     positionCounts.set(bin.rackCode, Math.max(count, bin.position))
   }
+  const dock = { x: layout.layout.dockXM, y: layout.layout.dockYM }
+  const dockOnAisle = aisles
+    .map((aisle) => closestPoint(dock, aisle))
+    .reduce((a, b) => (distance(dock, a) <= distance(dock, b) ? a : b))
+  const settings = findSettings()
+  return { aisles, racks, bins, positionCounts, dock, dockOnAisle, settings }
+}
+
+// The route of one order in the current layout
+export function planOrderRoute(
+  orderId: number,
+  strategy: PickSequenceStrategy = byBinCode,
+  context: PlanContext = loadPlanContext(),
+): Route {
+  const { aisles, racks, bins, positionCounts, dock, dockOnAisle, settings } =
+    context
+  // The different items of each bin; the same item on two lines is one pick
+  const binItems = new Map<string, Set<string>>()
+  for (const { binCode, itemNo } of findOrderBinLines(orderId)) {
+    binItems.set(binCode, (binItems.get(binCode) ?? new Set()).add(itemNo))
+  }
 
   const stops: Stop[] = []
   const unknownBinCodes: string[] = []
   let levelS = 0
-  for (const binCode of new Set(lineBinCodes)) {
+  for (const [binCode, itemNos] of binItems) {
     const bin = bins.get(binCode)
     const rack = bin && racks.get(bin.rackCode)
     if (!bin || !rack) {
@@ -94,19 +117,28 @@ export function planOrderRoute(
       x: rack.xM + rack.widthM / 2,
       y: rack.yM + (bin.position - 0.5) * positionLengthM,
     }
-    stops.push({ binCode, point: stopPoint(binCentre, aisles) })
-    levelS += settings.levelTimesS[bin.level - 1] ?? 0
+    const stopLevelS = settings.levelTimesS[bin.level - 1] ?? 0
+    stops.push({
+      binCode,
+      point: stopPoint(binCentre, aisles),
+      levelS: stopLevelS,
+      handlingS: itemNos.size * settings.handlingTimeS,
+    })
+    levelS += stopLevelS
   }
   if (stops.length === 0) {
-    const pickTime = { driveS: 0, levelS: 0, handlingS: 0, dockS: 0, totalS: 0 }
+    const pickTime = {
+      binCount: 0,
+      driveS: 0,
+      levelS: 0,
+      handlingS: 0,
+      dockS: 0,
+      totalS: 0,
+    }
     return { stops, path: [], lengthM: 0, unknownBinCodes, pickTime }
   }
 
   const sequence = strategy(stops)
-  const dock = { x: layout.layout.dockXM, y: layout.layout.dockYM }
-  const dockOnAisle = aisles
-    .map((aisle) => closestPoint(dock, aisle))
-    .reduce((a, b) => (distance(dock, a) <= distance(dock, b) ? a : b))
   const graph = buildAisleGraph(aisles, [
     dockOnAisle,
     ...sequence.map((stop) => stop.point),
@@ -130,13 +162,12 @@ export function planOrderRoute(
     lengthM += distance(path[index - 1], path[index])
   }
 
-  // Handling is per order line, so two lines in one bin count twice
+  // The dock counts once per order
   const driveS = lengthM / settings.forkliftSpeedMS
-  const handlingS =
-    lineBinCodes.filter((binCode) => bins.has(binCode)).length *
-    settings.handlingTimeS
+  const handlingS = stops.reduce((sum, stop) => sum + stop.handlingS, 0)
   const dockS = settings.dockTimeS
   const pickTime = {
+    binCount: stops.length,
     driveS,
     levelS,
     handlingS,
@@ -144,4 +175,22 @@ export function planOrderRoute(
     totalS: driveS + levelS + handlingS + dockS,
   }
   return { stops: sequence, path, lengthM, unknownBinCodes, pickTime }
+}
+
+// One order of a day with its route and pick time
+interface OrderRoute extends Route {
+  orderId: number
+  orderNo: string | null
+}
+
+// The route and pick time of every order picked on `date` (YYYY-MM-DD)
+export function planDayRoutes(date: string) {
+  const context = loadPlanContext()
+  const orders: OrderRoute[] = findOrdersOnDate(date).map((order) => ({
+    orderId: order.id,
+    orderNo: order.orderNo,
+    ...planOrderRoute(order.id, byBinCode, context),
+  }))
+  const totalS = orders.reduce((sum, order) => sum + order.pickTime.totalS, 0)
+  return { date, totalS, orders }
 }
