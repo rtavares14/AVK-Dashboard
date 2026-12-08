@@ -51,8 +51,12 @@ export function DashboardLayout() {
 
   const [binTypes, setBinTypes] = useState<BinTypes | null>(null)
 
-  // Any import can change the types; without them bins stay uncoloured.
+  // Refresh bin types when the layout, items or bins change.
   useEffect(() => {
+    void layout
+    void itemsImport.result
+    void binsImport.result
+
     getBinTypes().then(setBinTypes, () => setBinTypes(null))
   }, [layout, itemsImport.result, binsImport.result])
 
@@ -146,6 +150,7 @@ export function DashboardLayout() {
               productType={productType}
               mapLayers={mapLayers}
               levelLimit={levelLimit}
+              selectedOrder={selectedOrder}
             />
           </div>
         </Panel>
