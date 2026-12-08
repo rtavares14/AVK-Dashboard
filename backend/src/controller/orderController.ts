@@ -1,17 +1,17 @@
 import type { Request, Response } from 'express'
-import { findOrders } from '../datalayer/orderStore.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
 import { estimateOrderTimes } from '../service/orderTimeService.ts'
+import { planDayRoutes } from '../service/pickRouteService.ts'
 
 // Return all orders in the database.
-export function getOrders(_req: Request, res: Response) {
-  const orders = findOrders()
-  res.json({
-    success: true,
-    message: 'Orders retrieved successfully.',
-    data: orders,
-  })
+export function getOrders(req: Request, res: Response) {
+  const date = req.query.date
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    res.status(400).json({ message: 'Give the day as ?date=YYYY-MM-DD.' })
+    return
+  }
+  res.json(planDayRoutes(date))
 }
 
 // Return the estimated times within the order
@@ -74,7 +74,7 @@ export async function uploadOrders(req: Request, res: Response) {
         result.issues,
         'The orders are unchanged.',
       )
-      return
+      return null
     }
 
     return res.status(201).json({
