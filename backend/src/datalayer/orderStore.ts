@@ -1,6 +1,24 @@
 import { eq } from 'drizzle-orm'
 import { getDatabase } from './database.ts'
-import { orderLines, orders } from './schema.ts'
+import { items, orderLines, orders } from './schema.ts'
+
+// All product lines for orders picked on a given day.
+export function findOrderProductsOnDate(date: string) {
+  return getDatabase()
+    .select({
+      orderId: orders.id,
+      itemNo: orderLines.itemNo,
+      description: items.description,
+      quantity: orderLines.quantity,
+      binCode: orderLines.binCode,
+    })
+    .from(orders)
+    .innerJoin(orderLines, eq(orderLines.orderId, orders.id))
+    .innerJoin(items, eq(items.itemNo, orderLines.itemNo))
+    .where(eq(orders.pickDate, date))
+    .orderBy(orders.orderNo, orderLines.itemNo)
+    .all()
+}
 
 // The orders picked on one day (YYYY-MM-DD)
 export function findOrdersOnDate(date: string) {

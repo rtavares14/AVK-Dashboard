@@ -2,30 +2,74 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiGet } from '../services/apiClient.ts'
 import { OrderImportButton } from './OrderImportButton.tsx'
 
-export interface OrderProduct {
-  entryNo: number | null
+interface OrderProduct {
+  lineId?: number
+  orderId: number
   itemNo: string
   description: string | null
+  quantity: number | null
   binCode: string | null
-  quantity: number
-  itemClass: string | null
 }
 
-export interface Order {
-  id: number
-  orderNo: string
-  pickDate: string | null
-  customerNo: string | null
-  products: OrderProduct[]
+interface Point {
+  x: number
+  y: number
 }
-export interface OrderTimes {
+
+interface Stop {
+  binCode: string
+  point: Point
+}
+
+interface PickTime {
+  levelS: number
+  handlingS: number
+  dockS: number
+}
+
+interface OrderTimes {
   orderId: number
   driveTimeS: number
   pickingTimeS: number
   returnTimeS: number
   totalTimeS: number
 }
-function getOrderBins(order: Order): string[] {
+
+export interface PlannedOrder {
+  orderId: number
+  orderNo: string | null
+  customerNo?: string | null
+  products: OrderProduct[]
+
+  stops: Stop[]
+  path: Point[]
+  lengthM: number
+  unknownBinCodes: string[]
+  pickTime: PickTime
+}
+
+interface OrdersResponse {
+  date: string
+  totalS: number
+  orders: PlannedOrder[]
+}
+
+interface OrderTimesResponse {
+  success: boolean
+  message: string
+  data: OrderTimes
+}
+
+function getTodayDate(): string {
+  const today = new Date()
+  const year = today.getFullYear()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+
+  return `${year}-${month}-${day}`
+}
+
+function getOrderBins(order: PlannedOrder): string[] {
   return [
     ...new Set(
       order.products
@@ -43,27 +87,65 @@ function isOrderProduct(value: unknown): value is OrderProduct {
   if (!isRecord(value)) return false
 
   return (
-    (typeof value.entryNo === 'number' || value.entryNo === null) &&
+    typeof value.orderId === 'number' &&
     typeof value.itemNo === 'string' &&
     (typeof value.description === 'string' || value.description === null) &&
-    (typeof value.binCode === 'string' || value.binCode === null) &&
-    typeof value.quantity === 'number' &&
-    (value.itemClass === undefined ||
-      typeof value.itemClass === 'string' ||
-      value.itemClass === null)
+    (typeof value.quantity === 'number' || value.quantity === null) &&
+    (typeof value.binCode === 'string' || value.binCode === null)
   )
 }
 
-function isOrder(value: unknown): value is Order {
+function isPoint(value: unknown): value is Point {
+  if (!isRecord(value)) return false
+
+  return typeof value.x === 'number' && typeof value.y === 'number'
+}
+
+function isStop(value: unknown): value is Stop {
+  if (!isRecord(value)) return false
+
+  return typeof value.binCode === 'string' && isPoint(value.point)
+}
+
+function isPickTime(value: unknown): value is PickTime {
   if (!isRecord(value)) return false
 
   return (
-    typeof value.id === 'number' &&
-    typeof value.orderNo === 'string' &&
-    (typeof value.pickDate === 'string' || value.pickDate === null) &&
-    (typeof value.customerNo === 'string' || value.customerNo === null) &&
+    typeof value.levelS === 'number' &&
+    typeof value.handlingS === 'number' &&
+    typeof value.dockS === 'number'
+  )
+}
+
+function isPlannedOrder(value: unknown): value is PlannedOrder {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.orderId === 'number' &&
+    (typeof value.orderNo === 'string' || value.orderNo === null) &&
     Array.isArray(value.products) &&
-    value.products.every(isOrderProduct)
+    value.products.every(isOrderProduct) &&
+    Array.isArray(value.stops) &&
+    value.stops.every(isStop) &&
+    Array.isArray(value.path) &&
+    value.path.every(isPoint) &&
+    typeof value.lengthM === 'number' &&
+    Array.isArray(value.unknownBinCodes) &&
+    value.unknownBinCodes.every(
+      (bin): bin is string => typeof bin === 'string',
+    ) &&
+    isPickTime(value.pickTime)
+  )
+}
+
+function isOrdersResponse(value: unknown): value is OrdersResponse {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.date === 'string' &&
+    typeof value.totalS === 'number' &&
+    Array.isArray(value.orders) &&
+    value.orders.every(isPlannedOrder)
   )
 }
 
@@ -79,20 +161,13 @@ function isOrderTimes(value: unknown): value is OrderTimes {
   )
 }
 
-function isApiResponse<T>(
-  value: unknown,
-  isData: (data: unknown) => data is T,
-): value is { success: boolean; message: string; data: T } {
+function isOrderTimesResponse(value: unknown): value is OrderTimesResponse {
   return (
     isRecord(value) &&
     typeof value.success === 'boolean' &&
     typeof value.message === 'string' &&
-    isData(value.data)
+    isOrderTimes(value.data)
   )
-}
-
-function isOrderArray(value: unknown): value is Order[] {
-  return Array.isArray(value) && value.every(isOrder)
 }
 
 function formatDuration(seconds: number): string {
@@ -104,24 +179,31 @@ function formatDuration(seconds: number): string {
   return `${minutes}m ${remainingSeconds}s`
 }
 
-async function loadOrdersFromApi(): Promise<Order[]> {
-  const result: unknown = await apiGet<unknown>('/orders')
+function formatDate(date: string): string {
+  return new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}
 
-  if (!isApiResponse(result, isOrderArray)) {
+async function loadOrdersFromApi(date: string): Promise<OrdersResponse> {
+  const result: unknown = await apiGet<unknown>(
+    `/orders?date=${encodeURIComponent(date)}`,
+  )
+
+  if (!isOrdersResponse(result)) {
     throw new Error('The backend returned an invalid orders response.')
   }
 
-  if (!result.success) {
-    throw new Error(result.message || 'Failed to retrieve orders.')
-  }
-
-  return result.data
+  return result
 }
 
 async function loadOrderTimes(orderId: number): Promise<OrderTimes> {
   const result: unknown = await apiGet<unknown>(`/orders/${orderId}/times`)
 
-  if (!isApiResponse(result, isOrderTimes)) {
+  if (!isOrderTimesResponse(result)) {
     throw new Error('The backend returned an invalid order times response.')
   }
 
@@ -145,13 +227,8 @@ function OrderTimeBar({ times }: { times: OrderTimes }) {
         className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
         aria-label={`Drive ${formatDuration(times.driveTimeS)}, picking ${formatDuration(times.pickingTimeS)}, return ${formatDuration(times.returnTimeS)}, total ${formatDuration(total)}`}
       >
-        {/* Drive: dark blue */}
         <div className="bg-blue-900" style={{ width: `${driveWidth}%` }} />
-
-        {/* Picking: blue */}
         <div className="bg-blue-600" style={{ width: `${pickingWidth}%` }} />
-
-        {/* Return: light blue */}
         <div className="bg-sky-300" style={{ width: `${returnWidth}%` }} />
       </div>
 
@@ -175,66 +252,52 @@ function OrderTimeBar({ times }: { times: OrderTimes }) {
   )
 }
 
-function getAvailableDates(orders: Order[]): string[] {
-  return [
-    ...new Set(
-      orders
-        .map((order) => order.pickDate?.slice(0, 10))
-        .filter((date): date is string => Boolean(date)),
-    ),
-  ].toSorted()
-}
-
-function formatDate(date: string): string {
-  return new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
-}
-
 export function OrdersPanel({
   selectedOrderId,
   onSelectOrder,
 }: {
   selectedOrderId: number | null
-  onSelectOrder: (order: Order) => void
+  onSelectOrder: (order: PlannedOrder) => void
 }) {
-  const [orders, setOrders] = useState<Order[]>([])
-  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [orders, setOrders] = useState<PlannedOrder[]>([])
+  const [selectedDate, setSelectedDate] = useState(getTodayDate)
   const [loadingOrders, setLoadingOrders] = useState(true)
   const [message, setMessage] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [orderTimes, setOrderTimes] = useState<Record<number, OrderTimes>>({})
 
-  const fetchOrders = useCallback(async () => {
-    const fetchedOrders = await loadOrdersFromApi()
+  const fetchOrders = useCallback(async (date: string) => {
+    const result = await loadOrdersFromApi(date)
 
-    setOrders(fetchedOrders)
-
+    setOrders(result.orders)
     setOrderTimes({})
 
-    const results = await Promise.allSettled(
-      fetchedOrders.map((order) => loadOrderTimes(order.id)),
+    const times = await Promise.all(
+      result.orders.map(async (order) => {
+        try {
+          const orderTime = await loadOrderTimes(order.orderId)
+
+          return {
+            orderId: order.orderId,
+            times: orderTime,
+          }
+        } catch (error) {
+          console.error(
+            `Failed to load times for order ${order.orderId}:`,
+            error,
+          )
+
+          return null
+        }
+      }),
     )
 
     setOrderTimes(
       Object.fromEntries(
-        results.flatMap((result) =>
-          result.status === 'fulfilled'
-            ? [[result.value.orderId, result.value]]
-            : [],
-        ),
+        times
+          .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+          .map(({ orderId, times: orderTime }) => [orderId, orderTime]),
       ),
-    )
-
-    const dates = getAvailableDates(fetchedOrders)
-
-    setSelectedDate((currentDate) =>
-      currentDate && dates.includes(currentDate)
-        ? currentDate
-        : (dates.at(-1) ?? null),
     )
   }, [])
 
@@ -242,10 +305,15 @@ export function OrdersPanel({
     let cancelled = false
 
     async function fetchInitialOrders() {
+      setLoadingOrders(true)
+      setMessage('')
+
       try {
-        await fetchOrders()
+        await fetchOrders(selectedDate)
       } catch (error) {
         if (!cancelled) {
+          setOrders([])
+          setOrderTimes({})
           setMessage(
             error instanceof Error
               ? error.message
@@ -264,52 +332,57 @@ export function OrdersPanel({
     return () => {
       cancelled = true
     }
-  }, [fetchOrders])
-
-  const availableDates = getAvailableDates(orders)
-
-  const selectedDateIndex = selectedDate
-    ? availableDates.indexOf(selectedDate)
-    : -1
-
-  const selectedOrders = orders.filter(
-    (order) => order.pickDate?.slice(0, 10) === selectedDate,
-  )
+  }, [fetchOrders, selectedDate])
 
   const search = searchTerm.trim().toLowerCase()
 
-  const filteredOrders = selectedOrders.filter(
+  const filteredOrders = orders.filter(
     (order) =>
       !search ||
-      order.orderNo.toLowerCase().includes(search) ||
+      (order.orderNo ?? '').toLowerCase().includes(search) ||
       (order.customerNo ?? '').toLowerCase().includes(search) ||
-      getOrderBins(order).some((bin) => bin.toLowerCase().includes(search)),
+      getOrderBins(order).some((bin) => bin.toLowerCase().includes(search)) ||
+      order.products.some(
+        (product) =>
+          product.itemNo.toLowerCase().includes(search) ||
+          (product.description ?? '').toLowerCase().includes(search),
+      ),
   )
 
   const previousDate = () => {
-    if (selectedDateIndex > 0) {
-      setSelectedDate(availableDates[selectedDateIndex - 1])
-    }
+    const date = new Date(`${selectedDate}T00:00:00`)
+    date.setDate(date.getDate() - 1)
+
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+
+    setSelectedDate(`${year}-${month}-${day}`)
   }
 
   const nextDate = () => {
-    if (
-      selectedDateIndex >= 0 &&
-      selectedDateIndex < availableDates.length - 1
-    ) {
-      setSelectedDate(availableDates[selectedDateIndex + 1])
-    }
+    const date = new Date(`${selectedDate}T00:00:00`)
+    date.setDate(date.getDate() + 1)
+
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+
+    setSelectedDate(`${year}-${month}-${day}`)
   }
 
   const handleImportComplete = async () => {
     setMessage('')
+    setLoadingOrders(true)
 
     try {
-      await fetchOrders()
+      await fetchOrders(selectedDate)
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : 'Failed to retrieve orders.',
       )
+    } finally {
+      setLoadingOrders(false)
     }
   }
 
@@ -321,26 +394,34 @@ export function OrdersPanel({
         <button
           type="button"
           onClick={previousDate}
-          disabled={selectedDateIndex <= 0}
           aria-label="Previous day"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100"
         >
           &#8592;
         </button>
 
-        <span className="min-w-0 text-center text-xs font-semibold text-slate-800">
-          {selectedDate ? formatDate(selectedDate) : 'No date selected'}
-        </span>
+        <div className="min-w-0 flex-1 text-center">
+          <label
+            htmlFor="orders-date"
+            className="block text-xs font-semibold text-slate-800"
+          >
+            {formatDate(selectedDate)}
+          </label>
+
+          <input
+            id="orders-date"
+            type="date"
+            value={selectedDate}
+            onChange={(event) => setSelectedDate(event.target.value)}
+            className="mt-1 max-w-full rounded border border-slate-200 px-2 py-1 text-xs"
+          />
+        </div>
 
         <button
           type="button"
           onClick={nextDate}
-          disabled={
-            selectedDateIndex === -1 ||
-            selectedDateIndex >= availableDates.length - 1
-          }
           aria-label="Next day"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100"
         >
           &#8594;
         </button>
@@ -350,7 +431,7 @@ export function OrdersPanel({
         type="search"
         value={searchTerm}
         onChange={(event) => setSearchTerm(event.target.value)}
-        placeholder="Search order or bin"
+        placeholder="Search order, product or bin"
         className="h-9 min-w-0 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-800"
       />
 
@@ -370,11 +451,11 @@ export function OrdersPanel({
           filteredOrders.map((order) => (
             <button
               type="button"
-              key={order.id}
+              key={order.orderId}
               onClick={() => onSelectOrder(order)}
-              aria-pressed={selectedOrderId === order.id}
+              aria-pressed={selectedOrderId === order.orderId}
               className={`w-full rounded-lg border p-3 text-left transition-colors ${
-                selectedOrderId === order.id
+                selectedOrderId === order.orderId
                   ? 'border-orange-500 bg-orange-50'
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
@@ -383,7 +464,7 @@ export function OrdersPanel({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <h3 className="text-sm font-bold text-slate-800">
-                      {order.orderNo}
+                      {order.orderNo ?? 'Unnamed order'}
                     </h3>
 
                     <span className="shrink-0 text-xs text-slate-600">
@@ -392,30 +473,34 @@ export function OrdersPanel({
                   </div>
 
                   <span className="shrink-0 text-sm font-bold text-slate-800">
-                    {orderTimes[order.id]
-                      ? formatDuration(orderTimes[order.id].totalTimeS)
+                    {orderTimes[order.orderId]
+                      ? formatDuration(orderTimes[order.orderId].totalTimeS)
                       : 'Calculating...'}
                   </span>
                 </div>
 
-                {orderTimes[order.id] && (
-                  <OrderTimeBar times={orderTimes[order.id]} />
+                {orderTimes[order.orderId] && (
+                  <OrderTimeBar times={orderTimes[order.orderId]} />
                 )}
               </div>
 
-              {selectedOrderId === order.id && (
+              {selectedOrderId === order.orderId && (
                 <div className="mt-3 border-t border-slate-200 pt-2">
                   {order.products.length > 0 ? (
                     <div className="divide-y divide-slate-200">
                       {order.products.map((product, index) => (
                         <div
-                          key={product.entryNo ?? `${product.itemNo}-${index}`}
+                          key={
+                            product.lineId ??
+                            `${product.itemNo}-${product.binCode ?? 'no-bin'}-${index}`
+                          }
                           className="py-2 text-xs"
                         >
                           <p className="flex items-center gap-2 font-bold text-slate-800">
                             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
                               {index + 1}
                             </span>
+
                             {product.binCode ?? 'No bin assigned'}
                           </p>
 
@@ -428,9 +513,7 @@ export function OrdersPanel({
                           </p>
 
                           <p className="mt-1 text-slate-500">
-                            Type: {product.itemClass ?? 'Unclassified'}
-                            {' · '}
-                            Quantity: {product.quantity}
+                            Quantity: {product.quantity ?? '—'}
                           </p>
                         </div>
                       ))}
@@ -448,9 +531,7 @@ export function OrdersPanel({
           <p className="text-sm text-slate-500">
             {searchTerm.trim()
               ? 'No orders match your search.'
-              : selectedDate
-                ? 'No orders found for this date.'
-                : 'No orders are available. Import an Excel file to get started.'}
+              : `No orders found for ${formatDate(selectedDate)}.`}
           </p>
         )}
       </div>

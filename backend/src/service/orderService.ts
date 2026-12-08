@@ -226,8 +226,6 @@ function importOrderRows(
         continue
       }
 
-      // Only sales order picks; a line without a bin has no zone either, but
-      // is kept so the order shows all its items
       if (!orderNo.startsWith('SO') || (binCode && zoneCode !== 'PICK')) {
         continue
       }
