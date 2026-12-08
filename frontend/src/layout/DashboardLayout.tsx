@@ -3,7 +3,7 @@ import { maxLevels } from '../scene/floorPlan.ts'
 import { LevelFilter } from '../features/LevelFilter.tsx'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
-import { OrdersPanel, type Order } from './OrdersPanel.tsx'
+import { OrdersPanel, type PlannedOrder } from './OrdersPanel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
@@ -20,17 +20,23 @@ import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
+
   const [productType, setProductType] = useState<ProductTypeId | null>(null)
+
   const [mapLayers, setMapLayers] = useState<MapLayersState>({
     rackLabels: true,
     loadingDock: true,
   })
+
   const [levelChoice, setLevelLimit] = useState<number | null>(null)
+
   const levelCount = layout ? maxLevels(layout) : 0
-  // A newly imported layout may have fewer levels than the one picked
+
+  // A newly imported layout may have fewer levels than the one picked.
   const levelLimit =
     levelChoice !== null && levelChoice < levelCount ? levelChoice : null
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
+
+  const [selectedOrder, setSelectedOrder] = useState<PlannedOrder | null>(null)
 
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
@@ -44,13 +50,16 @@ export function DashboardLayout() {
   })
 
   const [binTypes, setBinTypes] = useState<BinTypes | null>(null)
-  // Any import can change the types; without them bins stay uncoloured
+
+  // Any import can change the types; without them bins stay uncoloured.
   useEffect(() => {
     getBinTypes().then(setBinTypes, () => setBinTypes(null))
   }, [layout, itemsImport.result, binsImport.result])
 
-  function handleSelectOrder(order: Order) {
-    setSelectedOrder((current) => (current?.id === order.id ? null : order))
+  function handleSelectOrder(order: PlannedOrder) {
+    setSelectedOrder((current) =>
+      current?.orderId === order.orderId ? null : order,
+    )
   }
 
   return (
@@ -115,13 +124,16 @@ export function DashboardLayout() {
             onChange={setProductType}
             binTypes={binTypes}
           />
+
           <LevelFilter
             value={levelLimit}
             max={levelCount}
             onChange={setLevelLimit}
           />
+
           <MapLayers value={mapLayers} onChange={setMapLayers} />
         </Panel>
+
         <Panel
           title="Warehouse view"
           description="Racks, levels and pallet locations."
@@ -144,7 +156,7 @@ export function DashboardLayout() {
           className="min-h-0"
         >
           <OrdersPanel
-            selectedOrderId={selectedOrder?.id ?? null}
+            selectedOrderId={selectedOrder?.orderId ?? null}
             onSelectOrder={handleSelectOrder}
           />
         </Panel>

@@ -1,16 +1,40 @@
 import type { Request, Response } from 'express'
+import { findOrderProductsOnDate } from '../datalayer/orderStore.ts'
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
 import { estimateOrderTimes } from '../service/orderTimeService.ts'
 
 export function getOrders(req: Request, res: Response) {
-    const date = req.query.date
-    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        res.status(400).json({ message: 'Give the day as ?date=YYYY-MM-DD.' })
-        return
-    }
-    res.json(planDayRoutes(date))
+  const date = req.query.date
+
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    res.status(400).json({
+      message: 'Give the day as ?date=YYYY-MM-DD.',
+    })
+    return
+  }
+
+  const routePlan = planDayRoutes(date)
+  const productLines = findOrderProductsOnDate(date)
+
+  // Group product lines by their parent order.
+  const productsByOrderId = new Map<number, typeof productLines>()
+
+  for (const line of productLines) {
+    const existing = productsByOrderId.get(line.orderId) ?? []
+    existing.push(line)
+    productsByOrderId.set(line.orderId, existing)
+  }
+
+  // Add product details to each planned order.
+  res.json({
+    ...routePlan,
+    orders: routePlan.orders.map((order) => ({
+      ...order,
+      products: productsByOrderId.get(order.orderId) ?? [],
+    })),
+  })
 }
 
 // Return the estimated times within the order
@@ -45,7 +69,6 @@ export function getOrderTimes(req: Request, res: Response) {
   }
 }
 
-
 export async function uploadOrders(req: Request, res: Response) {
   const fileLabel = uploadedFileName(req) ?? 'the uploaded Picks file'
 
@@ -74,7 +97,7 @@ export async function uploadOrders(req: Request, res: Response) {
         result.issues,
         'The orders are unchanged.',
       )
-      return
+      return null
     }
 
     return res.status(201).json({
