@@ -77,7 +77,10 @@ const testLayout: WarehouseLayout = {
 beforeAll(() => {
   runMigrations(database)
   importLayoutFile(JSON.stringify(testLayout), null)
-  database.insert(items).values({ itemNo: '1001' }).run()
+  database
+    .insert(items)
+    .values([{ itemNo: '1001' }, { itemNo: '1002' }])
+    .run()
   database.insert(orders).values({ id: 1, orderNo: 'SO1' }).run()
   database
     .insert(orderLines)
@@ -86,6 +89,11 @@ beforeAll(() => {
         (binCode) => ({ orderId: 1, itemNo: '1001', binCode }),
       ),
     )
+    .run()
+  // A second item in A-01-1-2: one stop, but two items to handle there
+  database
+    .insert(orderLines)
+    .values({ orderId: 1, itemNo: '1002', binCode: 'A-01-1-2' })
     .run()
 })
 
@@ -117,6 +125,32 @@ test('visits each bin once, in bin code order, along the aisles', () => {
   expect(route.lengthM).toBeCloseTo(42.2)
 })
 
+test('estimates the pick time from the default settings', () => {
+  const { pickTime } = planOrderRoute(1)
+
+  // 42.2 m at 0.93 m/s
+  expect(pickTime.driveS).toBeCloseTo(42.2 / 0.93)
+  // Only A-01-1-2 is above the ground level: 6 s for level 2
+  expect(pickTime.levelS).toBe(6)
+  // 15 s per item per bin: A-01-1-2 has items 1001 (on two lines, so once)
+  // and 1002, the other bins one item each; SHIP is not in the layout
+  expect(pickTime.binCount).toBe(3)
+  expect(pickTime.handlingS).toBe(60)
+  expect(pickTime.dockS).toBe(45)
+  expect(pickTime.totalS).toBeCloseTo(42.2 / 0.93 + 6 + 60 + 45)
+})
+
+test('gives each stop the time spent there', () => {
+  const { stops } = planOrderRoute(1)
+
+  // A-01-1-2 is level 2 and has two items; the others are on the ground
+  expect(stops.map((stop) => [stop.levelS, stop.handlingS])).toEqual([
+    [6, 30],
+    [0, 15],
+    [0, 15],
+  ])
+})
+
 test('uses the strategy it is given', () => {
   const route = planOrderRoute(1, (stops) => byBinCode(stops).toReversed())
 
@@ -127,6 +161,15 @@ test('uses the strategy it is given', () => {
   ])
 })
 
+test('an order with only unknown bins takes no time', () => {
+  database.insert(orders).values({ id: 3, orderNo: 'SO3' }).run()
+  database
+    .insert(orderLines)
+    .values({ orderId: 3, itemNo: '1001', binCode: 'OPSLAG' })
+    .run()
+  expect(planOrderRoute(3).pickTime.totalS).toBe(0)
+})
+
 test('an order without known bins has no route', () => {
   database.insert(orders).values({ id: 2, orderNo: 'SO2' }).run()
   expect(planOrderRoute(2)).toEqual({
@@ -134,5 +177,13 @@ test('an order without known bins has no route', () => {
     path: [],
     lengthM: 0,
     unknownBinCodes: [],
+    pickTime: {
+      binCount: 0,
+      driveS: 0,
+      levelS: 0,
+      handlingS: 0,
+      dockS: 0,
+      totalS: 0,
+    },
   })
 })

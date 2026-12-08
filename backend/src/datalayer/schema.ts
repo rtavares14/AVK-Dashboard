@@ -211,20 +211,27 @@ export const dataImports = sqliteTable('DataImport', {
   rowsImported: integer('rows_imported'),
 })
 
-// One row (id 1) with everything the settings page changes.
+// One row (id 1) with everything the settings page changes. The first
+// migration inserts it, so it always holds these defaults until changed.
 export const settings = sqliteTable('Settings', {
   id: integer('id').primaryKey(),
-  forkliftSpeedMS: real('forklift_speed_m_s'),
-  // Extra seconds per rack level, from the ground level up.
-  levelTimesS: text('level_times_s', { mode: 'json' }).$type<number[]>(),
-  handlingTimeS: real('handling_time_s'),
+  // Measured: Paktafel -> C-04-1-1 (35.5 m along the aisles) took 38 s.
+  forkliftSpeedMS: real('forklift_speed_m_s').notNull().default(0.93),
+  // Extra seconds per rack level; index 0 is level 1 (the ground). Levels 2-5
+  // are measured at C-04-1 (38, 44, 48, 53, 65 s); levels 6-8 are guesses.
+  levelTimesS: text('level_times_s', { mode: 'json' })
+    .$type<number[]>()
+    .notNull()
+    .default([0, 6, 10, 15, 27, 27, 30, 32]),
+  handlingTimeS: real('handling_time_s').notNull().default(15),
   palletTimeS: real('pallet_time_s'),
-  dockTimeS: real('dock_time_s'),
+  dockTimeS: real('dock_time_s').notNull().default(45),
   levelHeightM: real('level_height_m'),
-  colourA: text('colour_a'),
-  colourB: text('colour_b'),
-  colourC: text('colour_c'),
-  colourOther: text('colour_other'),
+  colourA: text('colour_a').notNull().default('#93c2b0'),
+  colourB: text('colour_b').notNull().default('#e3c27d'),
+  colourC: text('colour_c').notNull().default('#a99ad3'),
+  colourEmpty: text('colour_empty').notNull().default('#c4c9cf'),
+  colourMixed: text('colour_mixed').notNull().default('#d99d8b'),
   heatmapMediumFrom: real('heatmap_medium_from'),
   heatmapHighFrom: real('heatmap_high_from'),
 })
