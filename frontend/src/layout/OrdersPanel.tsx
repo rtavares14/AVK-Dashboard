@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiGet } from '../services/apiClient.ts'
 import { OrderImportButton } from './OrderImportButton.tsx'
 import { PRODUCT_TYPES } from '../features/ProductTypeFilter.tsx'
+import {
+  type ProductColours,
+  useProductColours,
+} from '../state/productColours.ts'
 
 interface OrderProduct {
   lineId?: number
@@ -42,7 +46,6 @@ export interface PlannedOrder {
   orderNo: string | null
   customerNo?: string | null
   products: OrderProduct[]
-
   stops: Stop[]
   path: Point[]
   lengthM: number
@@ -62,12 +65,17 @@ interface OrderTimesResponse {
   data: OrderTimes
 }
 
-function getProductTypeColor(valueClass: string | null): string | null {
-  if (!valueClass) return null
+function getProductTypeColor(
+  valueClass: string | null,
+  colours: ProductColours | null,
+): string | null {
+  if (!valueClass || !colours) return null
 
   const productType = PRODUCT_TYPES.find((type) => type.id === valueClass)
 
-  return productType?.color ?? null
+  if (!productType) return null
+
+  return colours[productType.id]
 }
 
 function getTodayDate(): string {
@@ -270,6 +278,8 @@ export function OrdersPanel({
   selectedOrderId: number | null
   onSelectOrder: (order: PlannedOrder) => void
 }) {
+  const colours = useProductColours()
+
   const [orders, setOrders] = useState<PlannedOrder[]>([])
   const [selectedDate, setSelectedDate] = useState(getTodayDate)
   const [loadingOrders, setLoadingOrders] = useState(true)
@@ -399,10 +409,7 @@ export function OrdersPanel({
 
   return (
     <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
-      <OrderImportButton
-        onImportComplete={handleImportComplete}
-      />
-      )
+      <OrderImportButton onImportComplete={handleImportComplete} />
 
       <div className="flex items-center justify-between gap-1">
         <button
@@ -502,50 +509,55 @@ export function OrdersPanel({
                 <div className="mt-3 border-t border-slate-200 pt-2">
                   {order.products.length > 0 ? (
                     <div className="divide-y divide-slate-200">
-                      {order.products.map((product, index) => (
-                        <div
-                          key={
-                            product.lineId ??
-                            `${product.itemNo}-${product.binCode ?? 'no-bin'}-${index}`
-                          }
-                          className="py-2 text-xs"
-                        >
-                          <p className="flex items-center gap-2 font-bold text-slate-800">
-                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
-                              {index + 1}
-                            </span>
+                      {order.products.map((product, index) => {
+                        const typeColor = getProductTypeColor(
+                          product.valueClass,
+                          colours,
+                        )
 
-                            {product.binCode ?? 'No bin assigned'}
-                          </p>
-                          <p className="mt-1 flex flex-wrap items-center gap-x-1 text-slate-600">
-                            <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-                              {getProductTypeColor(product.valueClass) && (
-                                <span
-                                  aria-hidden="true"
-                                  className="inline-block h-3 w-3 shrink-0 rounded-sm border border-black/10"
-                                  style={{
-                                    backgroundColor: getProductTypeColor(
-                                      product.valueClass,
-                                    )!,
-                                  }}
-                                />
-                              )}
-                              Type {product.valueClass ?? 'Unknown'}
-                            </span>
+                        return (
+                          <div
+                            key={
+                              product.lineId ??
+                              `${product.itemNo}-${product.binCode ?? 'no-bin'}-${index}`
+                            }
+                            className="py-2 text-xs"
+                          >
+                            <p className="flex items-center gap-2 font-bold text-slate-800">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+                                {index + 1}
+                              </span>
 
-                            <span>·</span>
-                            <span>{product.itemNo}</span>
-                            <span>·</span>
-                            <span>
-                              {product.description?.trim() || 'No description'}
-                            </span>
-                          </p>
+                              {product.binCode ?? 'No bin assigned'}
+                            </p>
 
-                          <p className="mt-1 text-slate-500">
-                            Quantity: {product.quantity ?? '—'}
-                          </p>
-                        </div>
-                      ))}
+                            <p className="mt-1 flex flex-wrap items-center gap-x-1 text-slate-600">
+                              <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+                                {typeColor && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="inline-block h-3 w-3 shrink-0 rounded-sm border border-black/10"
+                                    style={{ backgroundColor: typeColor }}
+                                  />
+                                )}
+                                Type {product.valueClass ?? 'Unknown'}
+                              </span>
+
+                              <span>·</span>
+                              <span>{product.itemNo}</span>
+                              <span>·</span>
+                              <span>
+                                {product.description?.trim() ||
+                                  'No description'}
+                              </span>
+                            </p>
+
+                            <p className="mt-1 text-slate-500">
+                              Quantity: {product.quantity ?? '—'}
+                            </p>
+                          </div>
+                        )
+                      })}
                     </div>
                   ) : (
                     <p className="py-2 text-xs text-slate-500">
