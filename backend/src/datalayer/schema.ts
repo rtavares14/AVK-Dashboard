@@ -224,14 +224,13 @@ export const settings = sqliteTable('Settings', {
     .notNull()
     .default([0, 6, 10, 15, 27, 27, 30, 32]),
   handlingTimeS: real('handling_time_s').notNull().default(15),
-  palletTimeS: real('pallet_time_s'),
   dockTimeS: real('dock_time_s').notNull().default(45),
-  levelHeightM: real('level_height_m'),
+  levelHeightM: real('level_height_m').notNull().default(1.2),
   colourA: text('colour_a').notNull().default('#93c2b0'),
   colourB: text('colour_b').notNull().default('#e3c27d'),
   colourC: text('colour_c').notNull().default('#a99ad3'),
   colourEmpty: text('colour_empty').notNull().default('#c4c9cf'),
   colourMixed: text('colour_mixed').notNull().default('#d99d8b'),
-  heatmapMediumFrom: real('heatmap_medium_from'),
-  heatmapHighFrom: real('heatmap_high_from'),
+  heatmapMediumFrom: real('heatmap_medium_from').notNull().default(5),
+  heatmapHighFrom: real('heatmap_high_from').notNull().default(20),
 })
