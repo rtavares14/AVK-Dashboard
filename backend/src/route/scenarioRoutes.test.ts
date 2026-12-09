@@ -2,15 +2,20 @@ import type { AddressInfo } from 'node:net'
 import express from 'express'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { openDatabase, runMigrations } from '../datalayer/database.ts'
-import { items, stock } from '../datalayer/schema.ts'
+import { items, orderLines, orders, stock } from '../datalayer/schema.ts'
 import type { WarehouseLayout } from '../model/warehouseLayout.ts'
-import type { ScenarioDetail } from '../service/scenarioService.ts'
+import type {
+  ScenarioDetail,
+  ScenarioPickingTimes,
+} from '../service/scenarioService.ts'
 import { layoutRoutes } from './layoutRoutes.ts'
+import { orderRoutes } from './orderRoutes.ts'
 import { scenarioRoutes } from './scenarioRoutes.ts'
 
 const database = openDatabase(':memory:')
 let scenariosUrl: string
 let layoutsUrl: string
+let ordersUrl: string
 let stopServer: () => void
 
 const testLayout: WarehouseLayout = {
@@ -101,16 +106,24 @@ async function request(
   return { status: response.status, body: await response.json() }
 }
 
+function moveBody(
+  moves: { itemNo: string; fromBinCode: string; toBinCode: string }[],
+) {
+  return { method: 'POST', body: JSON.stringify({ moves }) }
+}
+
 beforeAll(() => {
   runMigrations(database)
   const server = express()
     .use(express.json())
     .use('/api/layouts', layoutRoutes)
     .use('/api/scenarios', scenarioRoutes)
+    .use('/api/orders', orderRoutes)
     .listen(0)
   const { port } = server.address() as AddressInfo
   scenariosUrl = `http://localhost:${port}/api/scenarios`
   layoutsUrl = `http://localhost:${port}/api/layouts`
+  ordersUrl = `http://localhost:${port}/api/orders`
   stopServer = () => void server.close()
 })
 
@@ -206,22 +219,21 @@ test('moves an item to an empty bin', async () => {
     (scenario: { name: string }) => scenario.name === 'Plan A',
   )
 
-  const { status, body } = await request(`/${planA.id}/moves`, {
-    method: 'POST',
-    body: JSON.stringify({
-      itemNo: 'ITEM1',
-      fromBinCode: 'A-01-1-1',
-      toBinCode: 'B-01-2-1',
-    }),
-  })
+  const { status, body } = await request(
+    `/${planA.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-1-1', toBinCode: 'B-01-2-1' },
+    ]),
+  )
   expect(status).toBe(201)
   expect(body.moves).toEqual([
     {
       id: expect.any(Number),
+      groupId: expect.any(Number),
       itemNo: 'ITEM1',
       fromBinCode: 'A-01-1-1',
       toBinCode: 'B-01-2-1',
-      swappedItemNo: null,
+      applied: true,
     },
   ])
   expect(body.changes).toEqual([
@@ -239,22 +251,36 @@ test('moves an item to an empty bin', async () => {
     binCode: 'A-01-1-1',
     itemNo: 'ITEM1',
   })
+  expect(body.types['A-01-1-1']).toBe('empty')
+  expect(body.types['B-01-2-1']).toBe('A')
 })
 
-test('swaps the items when the target bin is occupied', async () => {
+test('swaps two items when the request has both moves', async () => {
   const planA = (await request('/')).body.scenarios.find(
     (scenario: { name: string }) => scenario.name === 'Plan A',
   )
 
-  const { status, body } = await request(`/${planA.id}/moves`, {
-    method: 'POST',
-    body: JSON.stringify({
-      itemNo: 'ITEM1',
-      fromBinCode: 'B-01-2-1',
-      toBinCode: 'B-01-1-1',
-    }),
-  })
+  const { status, body } = await request(
+    `/${planA.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'B-01-2-1', toBinCode: 'B-01-1-1' },
+      { itemNo: 'ITEM3', fromBinCode: 'B-01-1-1', toBinCode: 'B-01-2-1' },
+    ]),
+  )
   expect(status).toBe(201)
+  expect(body.moves).toHaveLength(3)
+  const [first, second] = body.moves.slice(-2)
+  expect(first).toMatchObject({
+    itemNo: 'ITEM1',
+    fromBinCode: 'B-01-2-1',
+    toBinCode: 'B-01-1-1',
+  })
+  expect(second).toMatchObject({
+    itemNo: 'ITEM3',
+    fromBinCode: 'B-01-1-1',
+    toBinCode: 'B-01-2-1',
+  })
+  expect(first.groupId).toBe(second.groupId)
   expect(body.placement).toEqual(
     expect.arrayContaining([
       {
@@ -267,9 +293,11 @@ test('swaps the items when the target bin is occupied', async () => {
       },
     ]),
   )
+  expect(body.types['B-01-1-1']).toBe('A')
+  expect(body.types['B-01-2-1']).toBe('C')
 })
 
-test('undoes the last move only', async () => {
+test('undoes the swap as a whole, then the single move', async () => {
   const planA = (await request('/')).body.scenarios.find(
     (scenario: { name: string }) => scenario.name === 'Plan A',
   )
@@ -279,7 +307,7 @@ test('undoes the last move only', async () => {
     method: 'POST',
   })
   expect(status).toBe(200)
-  expect(body.moves).toEqual(before.moves.slice(0, -1))
+  expect(body.moves).toEqual(before.moves.slice(0, -2))
   expect(body.placement).toContainEqual({
     binCode: 'B-01-2-1',
     itemNo: 'ITEM1',
@@ -303,14 +331,12 @@ test('copies the moves of another scenario', async () => {
   const planA = (await request('/')).body.scenarios.find(
     (scenario: { name: string }) => scenario.name === 'Plan A',
   )
-  await request(`/${planA.id}/moves`, {
-    method: 'POST',
-    body: JSON.stringify({
-      itemNo: 'ITEM1',
-      fromBinCode: 'A-01-1-1',
-      toBinCode: 'A-01-2-1',
-    }),
-  })
+  await request(
+    `/${planA.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-1-1', toBinCode: 'A-01-2-1' },
+    ]),
+  )
   const planADetail = await request(`/${planA.id}`)
   expect(planADetail.body.moves.length).toBe(1)
 
@@ -332,41 +358,52 @@ test('rejects impossible moves and unknown scenarios', async () => {
     (scenario: { name: string }) => scenario.name === 'Plan A',
   )
 
-  const notThere = await request(`/${planA.id}/moves`, {
-    method: 'POST',
-    body: JSON.stringify({
-      itemNo: 'ITEM2',
-      fromBinCode: 'A-01-1-1',
-      toBinCode: 'B-01-2-1',
-    }),
-  })
+  const notThere = await request(
+    `/${planA.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM2', fromBinCode: 'A-01-1-1', toBinCode: 'B-01-2-1' },
+    ]),
+  )
   expect(notThere.status).toBe(400)
   expect(notThere.body.message).toContain('not in bin')
 
-  const unknownBin = await request(`/${planA.id}/moves`, {
-    method: 'POST',
-    body: JSON.stringify({
-      itemNo: 'ITEM1',
-      fromBinCode: 'A-01-1-1',
-      toBinCode: 'Z-99-9-9',
-    }),
-  })
+  const unknownBin = await request(
+    `/${planA.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-1-1', toBinCode: 'Z-99-9-9' },
+    ]),
+  )
   expect(unknownBin.status).toBe(400)
 
-  const sameBin = await request(`/${planA.id}/moves`, {
-    method: 'POST',
-    body: JSON.stringify({
-      itemNo: 'ITEM1',
-      fromBinCode: 'A-01-1-1',
-      toBinCode: 'A-01-1-1',
-    }),
-  })
+  const sameBin = await request(
+    `/${planA.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-1-1', toBinCode: 'A-01-1-1' },
+    ]),
+  )
   expect(sameBin.status).toBe(400)
 
   expect((await request('/99999')).status).toBe(404)
 })
 
-test('shows what each swap traded with and the net result', async () => {
+test('rejects the whole request when one move is impossible', async () => {
+  const planA = (await request('/')).body.scenarios.find(
+    (scenario: { name: string }) => scenario.name === 'Plan A',
+  )
+  const before = (await request(`/${planA.id}`)).body
+
+  const mixed = await request(
+    `/${planA.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-2-1', toBinCode: 'B-01-2-1' },
+      { itemNo: 'ITEM3', fromBinCode: 'A-02-1-1', toBinCode: 'A-01-1-1' },
+    ]),
+  )
+  expect(mixed.status).toBe(400)
+  expect((await request(`/${planA.id}`)).body.moves).toEqual(before.moves)
+})
+
+test('moves several items into one bin in a single request', async () => {
   database
     .insert(stock)
     .values([
@@ -394,63 +431,60 @@ test('shows what each swap traded with and the net result', async () => {
     })
   ).body
 
-  const move = (itemNo: string, swappedItemNo?: string) =>
-    request(`/${planC.scenario.id}/moves`, {
-      method: 'POST',
-      body: JSON.stringify({
-        itemNo,
-        fromBinCode: 'A-01-1-1',
-        toBinCode: 'B-01-2-1',
-        ...(swappedItemNo === undefined ? {} : { swappedItemNo }),
-      }),
-    }).then((response) => response.body)
-  await move('ITEM1')
-  await move('ITEM2', 'ITEM1')
-  const final = await move('ITEM1', 'ITEM2')
-
-  expect(
-    final.moves.map((m: { swappedItemNo: string | null }) => m.swappedItemNo),
-  ).toEqual([null, 'ITEM1', 'ITEM2'])
-  expect(final.changes).toEqual([
+  const { status, body } = await request(
+    `/${planC.scenario.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-1-1', toBinCode: 'B-01-1-1' },
+      { itemNo: 'ITEM2', fromBinCode: 'A-01-1-1', toBinCode: 'B-01-1-1' },
+    ]),
+  )
+  expect(status).toBe(201)
+  expect(body.moves).toEqual([
     {
+      id: expect.any(Number),
+      groupId: expect.any(Number),
       itemNo: 'ITEM1',
       fromBinCode: 'A-01-1-1',
-      toBinCode: 'B-01-2-1',
+      toBinCode: 'B-01-1-1',
+      applied: true,
+    },
+    {
+      id: expect.any(Number),
+      groupId: expect.any(Number),
+      itemNo: 'ITEM2',
+      fromBinCode: 'A-01-1-1',
+      toBinCode: 'B-01-1-1',
+      applied: true,
     },
   ])
   expect(
-    final.placement.filter(
-      (entry: { binCode: string }) => entry.binCode === 'B-01-2-1',
+    body.placement.filter(
+      (entry: { binCode: string }) => entry.binCode === 'B-01-1-1',
     ),
   ).toEqual([
-    {
-      binCode: 'B-01-2-1',
-      itemNo: 'ITEM1',
-    },
+    { binCode: 'B-01-1-1', itemNo: 'ITEM1' },
+    { binCode: 'B-01-1-1', itemNo: 'ITEM2' },
+    { binCode: 'B-01-1-1', itemNo: 'ITEM3' },
   ])
+  expect(body.changes).toEqual([
+    { itemNo: 'ITEM1', fromBinCode: 'A-01-1-1', toBinCode: 'B-01-1-1' },
+    { itemNo: 'ITEM2', fromBinCode: 'A-01-1-1', toBinCode: 'B-01-1-1' },
+  ])
+  expect(body.types['B-01-1-1']).toBe('mixed')
+  expect(body.types['A-01-1-1']).toBe('empty')
+
+  const undone = await request(`/${planC.scenario.id}/undo`, {
+    method: 'POST',
+  })
+  expect(undone.status).toBe(200)
+  expect(undone.body.moves).toEqual([])
+  expect(undone.body.placement).toContainEqual({
+    binCode: 'A-01-1-1',
+    itemNo: 'ITEM1',
+  })
 })
 
-test('swaps with only the named swapped in a shared bin', async () => {
-  database
-    .insert(stock)
-    .values([
-      {
-        snapshotDate: '2026-12-03',
-        binCode: 'A-01-1-1',
-        itemNo: 'ITEM1',
-      },
-      {
-        snapshotDate: '2026-12-03',
-        binCode: 'B-01-1-1',
-        itemNo: 'ITEM2',
-      },
-      {
-        snapshotDate: '2026-12-03',
-        binCode: 'B-01-1-1',
-        itemNo: 'ITEM3',
-      },
-    ])
-    .run()
+test('applies the entries of one request in order', async () => {
   const planD = (
     await request('/', {
       method: 'POST',
@@ -458,62 +492,225 @@ test('swaps with only the named swapped in a shared bin', async () => {
     })
   ).body
 
-  const { status, body } = await request(`/${planD.scenario.id}/moves`, {
-    method: 'POST',
-    body: JSON.stringify({
-      itemNo: 'ITEM1',
-      fromBinCode: 'A-01-1-1',
-      toBinCode: 'B-01-1-1',
-      swappedItemNo: 'ITEM3',
-    }),
-  })
-  expect(status).toBe(201)
-
-  expect(body.moves[0]).toEqual({
-    id: expect.any(Number),
-    itemNo: 'ITEM1',
-    fromBinCode: 'A-01-1-1',
-    toBinCode: 'B-01-1-1',
-    swappedItemNo: 'ITEM3',
-  })
-  expect(body.placement).toEqual(
-    expect.arrayContaining([
-      {
-        binCode: 'B-01-1-1',
-        itemNo: 'ITEM1',
-      },
-      {
-        binCode: 'A-01-1-1',
-        itemNo: 'ITEM3',
-      },
-      {
-        binCode: 'B-01-1-1',
-        itemNo: 'ITEM2',
-      },
+  const { status, body } = await request(
+    `/${planD.scenario.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-1-1', toBinCode: 'B-01-1-1' },
+      { itemNo: 'ITEM1', fromBinCode: 'B-01-1-1', toBinCode: 'B-01-2-1' },
     ]),
   )
-  expect(body.changes).toEqual([
-    {
-      itemNo: 'ITEM1',
-      fromBinCode: 'A-01-1-1',
-      toBinCode: 'B-01-1-1',
-    },
-    {
-      itemNo: 'ITEM3',
-      fromBinCode: 'B-01-1-1',
-      toBinCode: 'A-01-1-1',
-    },
-  ])
-
-  const badSwappedItem = await request(`/${planD.scenario.id}/moves`, {
-    method: 'POST',
-    body: JSON.stringify({
-      itemNo: 'ITEM2',
-      fromBinCode: 'B-01-1-1',
-      toBinCode: 'A-01-1-1',
-      swappedItemNo: 'ITEM1',
-    }),
+  expect(status).toBe(201)
+  expect(body.placement).toContainEqual({
+    binCode: 'B-01-2-1',
+    itemNo: 'ITEM1',
   })
-  expect(badSwappedItem.status).toBe(400)
-  expect(badSwappedItem.body.message).toContain('not in bin')
+  expect(body.placement).not.toContainEqual({
+    binCode: 'B-01-1-1',
+    itemNo: 'ITEM1',
+  })
+
+  const undone = await request(`/${planD.scenario.id}/undo`, {
+    method: 'POST',
+  })
+  expect(undone.status).toBe(200)
+  expect(undone.body.moves).toEqual([])
+  expect(undone.body.placement).toContainEqual({
+    binCode: 'A-01-1-1',
+    itemNo: 'ITEM1',
+  })
+})
+
+test('shows the net result after a swap is swapped back', async () => {
+  const planE = (
+    await request('/', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Plan E' }),
+    })
+  ).body
+
+  const swap = (a: string, b: string) =>
+    request(
+      `/${planE.scenario.id}/moves`,
+      moveBody([
+        {
+          itemNo: a,
+          fromBinCode: 'A-01-1-1',
+          toBinCode: 'B-01-1-1',
+        },
+        {
+          itemNo: b,
+          fromBinCode: 'B-01-1-1',
+          toBinCode: 'A-01-1-1',
+        },
+      ]),
+    )
+
+  const first = await swap('ITEM1', 'ITEM3')
+  expect(first.status).toBe(201)
+  const final = await swap('ITEM2', 'ITEM1')
+  expect(final.status).toBe(201)
+
+  expect(
+    final.body.moves.map((move: { groupId: number }) => move.groupId),
+  ).toEqual([1, 1, 2, 2])
+  expect(final.body.changes).toEqual([
+    { itemNo: 'ITEM2', fromBinCode: 'A-01-1-1', toBinCode: 'B-01-1-1' },
+    { itemNo: 'ITEM3', fromBinCode: 'B-01-1-1', toBinCode: 'A-01-1-1' },
+  ])
+  expect(
+    final.body.placement.filter(
+      (entry: { binCode: string }) => entry.binCode === 'A-01-1-1',
+    ),
+  ).toEqual([
+    { binCode: 'A-01-1-1', itemNo: 'ITEM1' },
+    { binCode: 'A-01-1-1', itemNo: 'ITEM3' },
+  ])
+})
+
+const ORDER_DATE = '2026-12-02'
+
+async function createPlan(name: string): Promise<ScenarioDetail> {
+  return (
+    await request('/', { method: 'POST', body: JSON.stringify({ name }) })
+  ).body
+}
+
+async function pickingTimes(scenarioId: number, date = ORDER_DATE) {
+  return request(`/${scenarioId}/picking-times?date=${date}`)
+}
+
+test('recalculates the picking time straight after a move and an undo', async () => {
+  database
+    .insert(orders)
+    .values([
+      { id: 1, orderNo: 'SO1', pickDate: ORDER_DATE },
+      { id: 2, orderNo: 'SO2', pickDate: ORDER_DATE },
+    ])
+    .run()
+  database
+    .insert(orderLines)
+    .values([
+      { orderId: 1, itemNo: 'ITEM1', binCode: 'A-01-1-1' },
+      { orderId: 2, itemNo: 'ITEM3', binCode: 'B-01-1-1' },
+    ])
+    .run()
+  const plan = await createPlan('Plan T')
+
+  const before = await pickingTimes(plan.scenario.id)
+  expect(before.status).toBe(200)
+  const unchanged: ScenarioPickingTimes = before.body
+  expect(unchanged.date).toBe(ORDER_DATE)
+  expect(unchanged.orderCount).toBe(2)
+  expect(unchanged.changedOrderCount).toBe(0)
+  expect(unchanged.baseline.totalS).toBeGreaterThan(0)
+  expect(unchanged.scenario).toEqual(unchanged.baseline)
+
+  await request(
+    `/${plan.scenario.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-1-1', toBinCode: 'A-01-1-3' },
+    ]),
+  )
+  const moved: ScenarioPickingTimes = (await pickingTimes(plan.scenario.id))
+    .body
+  expect(moved.changedOrderCount).toBe(1)
+  expect(moved.baseline).toEqual(unchanged.baseline)
+  expect(moved.scenario.levelS - moved.baseline.levelS).toBeCloseTo(10)
+  expect(moved.scenario.totalS - moved.baseline.totalS).toBeCloseTo(10)
+  expect(moved.scenario.lengthM).toBeCloseTo(moved.baseline.lengthM)
+
+  await request(
+    `/${plan.scenario.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-1-3', toBinCode: 'A-02-1-1' },
+    ]),
+  )
+  const further: ScenarioPickingTimes = (await pickingTimes(plan.scenario.id))
+    .body
+  expect(further.scenario.lengthM).not.toBeCloseTo(further.baseline.lengthM)
+  expect(further.scenario.levelS).toBeCloseTo(further.baseline.levelS)
+
+  await request(`/${plan.scenario.id}/undo`, { method: 'POST' })
+  await request(`/${plan.scenario.id}/undo`, { method: 'POST' })
+  const undone: ScenarioPickingTimes = (await pickingTimes(plan.scenario.id))
+    .body
+  expect(undone).toEqual(unchanged)
+})
+
+test('gives "Current setup" its own picking time and an empty day zero', async () => {
+  const baselineId = (await request('/')).body.scenarios[0].id
+  const baseline: ScenarioPickingTimes = (await pickingTimes(baselineId)).body
+  expect(baseline.changedOrderCount).toBe(0)
+  expect(baseline.scenario).toEqual(baseline.baseline)
+
+  const empty: ScenarioPickingTimes = (
+    await pickingTimes(baselineId, '2020-01-01')
+  ).body
+  expect(empty.orderCount).toBe(0)
+  expect(empty.scenario.totalS).toBe(0)
+})
+
+test('rejects picking times without a valid day or scenario', async () => {
+  const baselineId = (await request('/')).body.scenarios[0].id
+  expect((await request(`/${baselineId}/picking-times`)).status).toBe(400)
+  expect(
+    (await request(`/${baselineId}/picking-times?date=yesterday`)).status,
+  ).toBe(400)
+  expect((await pickingTimes(9999)).status).toBe(404)
+  expect((await request('/abc/picking-times?date=2026-12-02')).status).toBe(404)
+})
+
+function stopsOf(body: { orders: { stops: { binCode: string }[] }[] }) {
+  return body.orders.map((order) => order.stops.map((stop) => stop.binCode))
+}
+
+test('plans the orders of a day with the placement of a scenario', async () => {
+  const plan = await createPlan('Plan O')
+  await request(
+    `/${plan.scenario.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-1-1', toBinCode: 'A-02-1-2' },
+    ]),
+  )
+
+  const day = async (query: string) => {
+    const response = await fetch(`${ordersUrl}?date=${ORDER_DATE}${query}`)
+    return { status: response.status, body: await response.json() }
+  }
+  expect(stopsOf((await day('')).body)).toEqual([['A-01-1-1'], ['B-01-1-1']])
+  expect(stopsOf((await day(`&scenario=${plan.scenario.id}`)).body)).toEqual([
+    ['A-02-1-2'],
+    ['B-01-1-1'],
+  ])
+  expect((await day('&scenario=9999')).status).toBe(404)
+
+  const days = await (await fetch(`${ordersUrl}/days`)).json()
+  expect(days).toEqual({ days: [ORDER_DATE] })
+})
+
+test('marks moves that no longer apply after a new bin contents import', async () => {
+  const plan = await createPlan('Plan S')
+  await request(
+    `/${plan.scenario.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM2', fromBinCode: 'A-01-1-1', toBinCode: 'A-02-1-2' },
+    ]),
+  )
+
+  database
+    .insert(stock)
+    .values([
+      { snapshotDate: '2026-12-05', binCode: 'A-01-1-1', itemNo: 'ITEM1' },
+      { snapshotDate: '2026-12-05', binCode: 'B-01-2-1', itemNo: 'ITEM2' },
+    ])
+    .run()
+
+  const { body } = await request(`/${plan.scenario.id}`)
+  const detail: ScenarioDetail = body
+  expect(detail.moves.map((move) => move.applied)).toEqual([false])
+  expect(detail.changes).toEqual([])
+  expect(detail.placement).toContainEqual({
+    binCode: 'B-01-2-1',
+    itemNo: 'ITEM2',
+  })
 })

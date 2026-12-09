@@ -1,1 +1,0 @@
-ALTER TABLE `ScenarioMove` ADD `swapped_item_no` text;

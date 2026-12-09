@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "fedf3b00-39cb-485a-adad-af9033971201",
+  "id": "f8daf440-0802-4b18-bd54-513d0ae1b397",
   "prevIds": [
-    "12af79ad-dcb8-4050-adc2-832889837714"
+    "3456d15b-0d54-4aed-ae49-1c77041c8196"
   ],
   "ddl": [
     {
@@ -594,8 +594,8 @@
     },
     {
       "table": "ScenarioMove",
-      "name": "swapped_item_no",
-      "type": "text",
+      "name": "group_id",
+      "type": "integer",
       "notNull": false,
       "autoincrement": false,
       "default": null,
@@ -666,9 +666,9 @@
       "table": "Settings",
       "name": "forklift_speed_m_s",
       "type": "real",
-      "notNull": false,
+      "notNull": true,
       "autoincrement": false,
-      "default": null,
+      "default": "0.93",
       "generated": null,
       "entityType": "columns"
     },
@@ -676,9 +676,9 @@
       "table": "Settings",
       "name": "level_times_s",
       "type": "text",
-      "notNull": false,
+      "notNull": true,
       "autoincrement": false,
-      "default": null,
+      "default": "'[0,6,10,15,27,27,30,32]'",
       "generated": null,
       "entityType": "columns"
     },
@@ -686,9 +686,9 @@
       "table": "Settings",
       "name": "handling_time_s",
       "type": "real",
-      "notNull": false,
+      "notNull": true,
       "autoincrement": false,
-      "default": null,
+      "default": "15",
       "generated": null,
       "entityType": "columns"
     },
@@ -706,9 +706,9 @@
       "table": "Settings",
       "name": "dock_time_s",
       "type": "real",
-      "notNull": false,
+      "notNull": true,
       "autoincrement": false,
-      "default": null,
+      "default": "45",
       "generated": null,
       "entityType": "columns"
     },
@@ -726,9 +726,9 @@
       "table": "Settings",
       "name": "colour_a",
       "type": "text",
-      "notNull": false,
+      "notNull": true,
       "autoincrement": false,
-      "default": null,
+      "default": "'#93c2b0'",
       "generated": null,
       "entityType": "columns"
     },
@@ -736,9 +736,9 @@
       "table": "Settings",
       "name": "colour_b",
       "type": "text",
-      "notNull": false,
+      "notNull": true,
       "autoincrement": false,
-      "default": null,
+      "default": "'#e3c27d'",
       "generated": null,
       "entityType": "columns"
     },
@@ -746,19 +746,29 @@
       "table": "Settings",
       "name": "colour_c",
       "type": "text",
-      "notNull": false,
+      "notNull": true,
       "autoincrement": false,
-      "default": null,
+      "default": "'#a99ad3'",
       "generated": null,
       "entityType": "columns"
     },
     {
       "table": "Settings",
-      "name": "colour_other",
+      "name": "colour_empty",
       "type": "text",
-      "notNull": false,
+      "notNull": true,
       "autoincrement": false,
-      "default": null,
+      "default": "'#c4c9cf'",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "Settings",
+      "name": "colour_mixed",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'#d99d8b'",
       "generated": null,
       "entityType": "columns"
     },

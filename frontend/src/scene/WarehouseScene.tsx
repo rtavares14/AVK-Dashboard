@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, type ThreeEvent } from '@react-three/fiber'
 import { BoxGeometry, EdgesGeometry } from 'three'
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
@@ -9,6 +9,7 @@ import { LocationPopup, type Location } from './LocationPopup.tsx'
 import { NEUTRAL, Racks3D } from './Racks3D.tsx'
 import { RowLabels, RowLabelTracker, useLabelElements } from './RowLabels.tsx'
 import { ZoomControls } from './ZoomControls.tsx'
+import type { PlacementEntry } from '../services/scenarioService.ts'
 import type { Box, Detail, Warehouse } from './floorPlan.ts'
 import type { MapLayersState } from '../features/MapLayers.tsx'
 
@@ -33,8 +34,10 @@ interface Props {
   /** Highest level drawn; null draws all */
   levelLimit: number | null
   onBinClick?: (binCode: string) => void
-  sourceBinCode?: string | null
+  sourceBinCodes?: string[]
   targetBinCode?: string | null
+  placement?: PlacementEntry[] | null
+  popupLocked?: boolean
 }
 
 const SOURCE_COLOUR = '#2563eb'
@@ -46,8 +49,10 @@ export function WarehouseScene({
   mapLayers,
   levelLimit,
   onBinClick,
-  sourceBinCode,
+  sourceBinCodes,
   targetBinCode,
+  placement,
+  popupLocked,
 }: Props) {
   const controlsRef = useRef<MapControls>(null)
   const labelElements = useLabelElements()
@@ -73,6 +78,12 @@ export function WarehouseScene({
   // Switching view unmounts the hovered box without a pointer-out event, so drop hovers from another view.
   const hover = pointer?.view === view ? pointer : null
 
+  const wasLocked = useRef(Boolean(popupLocked))
+  useEffect(() => {
+    if (wasLocked.current && !popupLocked) setSelected(null)
+    wasLocked.current = Boolean(popupLocked)
+  }, [popupLocked])
+
   const onHover = useCallback(
     (box: Box | null, e?: ThreeEvent<PointerEvent>) => {
       setPointer(
@@ -84,14 +95,19 @@ export function WarehouseScene({
     [view],
   )
 
+  const sourceSet = useMemo(
+    () => new Set(sourceBinCodes ?? []),
+    [sourceBinCodes],
+  )
+
   const colorOf = useCallback(
     (id: string) =>
-      id === sourceBinCode
+      sourceSet.has(id)
         ? SOURCE_COLOUR
         : id === targetBinCode
           ? TARGET_COLOUR
           : (colors?.get(id) ?? NEUTRAL),
-    [colors, sourceBinCode, targetBinCode],
+    [colors, sourceSet, targetBinCode],
   )
 
   if (!HAS_WEBGL2) {
@@ -109,7 +125,9 @@ export function WarehouseScene({
         orthographic
         frameloop="demand"
         // A still click on the floor or background, not a drag, closes the popup
-        onPointerMissed={() => setSelected(null)}
+        onPointerMissed={() => {
+          if (!popupLocked) setSelected(null)
+        }}
       >
         <ambientLight intensity={1.3} />
         <directionalLight position={[-12, 30, 18]} intensity={1.5} />
@@ -131,7 +149,10 @@ export function WarehouseScene({
           boxes={boxes}
           colorOf={colorOf}
           onHover={onHover}
-          onSelect={(box) => setSelected({ id: box.id, detail })}
+          onSelect={(box) => {
+            if (detail === 'bins' && onBinClick && sourceSet.has(box.id)) return
+            setSelected({ id: box.id, detail })
+          }}
           onPick={
             detail === 'bins' && onBinClick
               ? (box) => onBinClick(box.id)
@@ -160,6 +181,7 @@ export function WarehouseScene({
           key={`${selected.detail}:${selected.id}`}
           location={selected}
           binIds={binIds}
+          placement={placement}
           onClose={() => setSelected(null)}
         />
       )}

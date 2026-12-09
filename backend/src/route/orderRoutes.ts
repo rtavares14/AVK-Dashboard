@@ -1,5 +1,6 @@
 import express, { Router } from 'express'
 import {
+  getOrderDays,
   getOrders,
   getOrderTimes,
   uploadOrders,
@@ -15,3 +16,4 @@ orderRoutes.post(
   express.raw({ type: () => true, limit: '20mb' }),
   uploadOrders,
 )
+orderRoutes.get('/days', getOrderDays)

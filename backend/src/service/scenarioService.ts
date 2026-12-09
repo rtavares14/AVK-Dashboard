@@ -1,7 +1,13 @@
 import { findCurrentLayout } from '../datalayer/layoutStore.ts'
 import { latestStockSnapshot } from '../datalayer/stockStore.ts'
+import { binType, type BinType } from './binService.ts'
 import {
-  appendMove,
+  planDayRoutes,
+  relocationKey,
+  type Relocations,
+} from './pickRouteService.ts'
+import {
+  appendMoves,
   BASELINE_NAME,
   copyMoves,
   createScenarioRow,
@@ -10,7 +16,7 @@ import {
   findScenarioByName,
   listMoves,
   listScenarios,
-  removeLastMove,
+  removeLastGroup,
   type ScenarioMoveRow,
 } from '../datalayer/scenarioStore.ts'
 
@@ -37,10 +43,11 @@ export interface ScenarioInfo {
 
 export interface ScenarioMoveInfo {
   id: number
+  groupId: number
   itemNo: string
   fromBinCode: string
   toBinCode: string
-  swappedItemNo: string | null
+  applied: boolean
 }
 
 export interface PlacementEntry {
@@ -59,11 +66,13 @@ export interface ScenarioDetail {
   moves: ScenarioMoveInfo[]
   placement: PlacementEntry[]
   changes: PlacementChange[]
+  types: Record<string, BinType>
 }
 
 interface Token {
   itemNo: string
   binCode: string
+  valueClass: string | null
 }
 
 function toInfo(row: {
@@ -78,25 +87,37 @@ function toInfo(row: {
   }
 }
 
-function applyMoves(tokens: Token[], moves: ScenarioMoveRow[]): Token[] {
-  const state = tokens.map((token) => ({ ...token }))
-  for (const move of moves) {
-    const swapped =
-      state.find(
-        (token) =>
-          token.binCode === move.toBinCode &&
-          (move.swappedItemNo === null
-            ? true
-            : token.itemNo === move.swappedItemNo),
-      ) ?? null
-    for (const token of state) {
-      if (token.binCode === move.fromBinCode && token.itemNo === move.itemNo) {
-        token.binCode = move.toBinCode
-      }
+type Move = Pick<ScenarioMoveRow, 'itemNo' | 'fromBinCode' | 'toBinCode'>
+
+function applyMove(state: Token[], move: Move): boolean {
+  let applied = false
+  for (const token of state) {
+    if (token.binCode === move.fromBinCode && token.itemNo === move.itemNo) {
+      token.binCode = move.toBinCode
+      applied = true
     }
-    if (swapped) swapped.binCode = move.fromBinCode
   }
-  return state
+  return applied
+}
+
+function applyMoves(tokens: Token[], moves: Move[]) {
+  const state = tokens.map((token) => ({ ...token }))
+  const applied = moves.map((move) => applyMove(state, move))
+  return { state, applied }
+}
+
+function netChanges(baseline: Token[], placement: Token[]): PlacementChange[] {
+  return placement.flatMap((token, index) =>
+    baseline[index].binCode === token.binCode
+      ? []
+      : [
+          {
+            itemNo: token.itemNo,
+            fromBinCode: baseline[index].binCode,
+            toBinCode: token.binCode,
+          },
+        ],
+  )
 }
 
 function requireScenario(scenarioId: number) {
@@ -116,30 +137,38 @@ function scenarioDetail(
 ): ScenarioDetail {
   const moves = listMoves(scenario.id)
   const baseline = latestStockSnapshot()
-  const placement = applyMoves(baseline, moves)
-
-  const changes: PlacementChange[] = []
-  placement.forEach((token, index) => {
-    if (baseline[index].binCode === token.binCode) return
-    changes.push({
-      itemNo: token.itemNo,
-      fromBinCode: baseline[index].binCode,
-      toBinCode: token.binCode,
-    })
-  })
+  const { state: placement, applied } = applyMoves(baseline, moves)
 
   return {
     scenario: toInfo(scenario),
-    moves: moves.map((move) => ({
+    moves: moves.map((move, index) => ({
       id: move.id,
+      groupId: move.groupId,
       itemNo: move.itemNo,
       fromBinCode: move.fromBinCode,
       toBinCode: move.toBinCode,
-      swappedItemNo: move.swappedItemNo,
+      applied: applied[index],
     })),
-    placement,
-    changes,
+    placement: placement.map(({ binCode, itemNo }) => ({ binCode, itemNo })),
+    changes: netChanges(baseline, placement),
+    types: binTypesAfterMoves(placement),
   }
+}
+
+function binTypesAfterMoves(tokens: Token[]): Record<string, BinType> {
+  const classesByBin = new Map<string, (string | null)[]>()
+  for (const { binCode, valueClass } of tokens) {
+    classesByBin.set(binCode, [
+      ...(classesByBin.get(binCode) ?? []),
+      valueClass,
+    ])
+  }
+  return Object.fromEntries(
+    (findCurrentLayout()?.bins ?? []).map((bin) => [
+      bin.code,
+      binType(classesByBin.get(bin.code) ?? []),
+    ]),
+  )
 }
 
 export function getScenarioList(): ScenarioInfo[] {
@@ -196,14 +225,9 @@ export function getScenario(scenarioId: number): ScenarioDetail {
   return scenarioDetail(scenario)
 }
 
-export function moveItem(
+export function moveItems(
   scenarioId: number,
-  input: {
-    itemNo?: unknown
-    fromBinCode?: unknown
-    toBinCode?: unknown
-    swappedItemNo?: unknown
-  },
+  input: { moves?: unknown },
 ): ScenarioDetail {
   const { scenario, layout } = requireScenario(scenarioId)
   if (scenario.isBaseline) {
@@ -211,6 +235,12 @@ export function moveItem(
       400,
       `"${BASELINE_NAME}" is read-only: create a scenario to move items.`,
     )
+  }
+
+  if (!Array.isArray(input.moves) || input.moves.length === 0) {
+    throw new ScenarioError(400, 'The request has no moves.', [
+      { path: 'moves', message: 'is empty' },
+    ])
   }
 
   const issues: { path: string; message: string }[] = []
@@ -221,64 +251,52 @@ export function moveItem(
     }
     return value.trim()
   }
-  const itemNo = read(input.itemNo, 'itemNo')
-  const fromBinCode = read(input.fromBinCode, 'fromBinCode')
-  const toBinCode = read(input.toBinCode, 'toBinCode')
+  const moves = input.moves.map(
+    (
+      entry: { itemNo?: unknown; fromBinCode?: unknown; toBinCode?: unknown },
+      index,
+    ) => ({
+      itemNo: read(entry.itemNo, `moves.${index}.itemNo`),
+      fromBinCode: read(entry.fromBinCode, `moves.${index}.fromBinCode`),
+      toBinCode: read(entry.toBinCode, `moves.${index}.toBinCode`),
+    }),
+  )
   if (issues.length > 0) {
     throw new ScenarioError(400, 'The move is incomplete.', issues)
   }
 
   const binCodes = new Set(layout.bins.map((bin) => bin.code))
-  for (const [path, code] of [
-    ['fromBinCode', fromBinCode],
-    ['toBinCode', toBinCode],
-  ] as const) {
-    if (!binCodes.has(code)) {
-      throw new ScenarioError(400, `Bin ${code} is not in the layout.`, [
-        { path, message: `unknown bin ${code}` },
+  for (const [index, move] of moves.entries()) {
+    for (const [path, code] of [
+      ['fromBinCode', move.fromBinCode],
+      ['toBinCode', move.toBinCode],
+    ] as const) {
+      if (!binCodes.has(code)) {
+        throw new ScenarioError(400, `Bin ${code} is not in the layout.`, [
+          { path: `moves.${index}.${path}`, message: `unknown bin ${code}` },
+        ])
+      }
+    }
+    if (move.fromBinCode === move.toBinCode) {
+      throw new ScenarioError(400, 'An item cannot stay in its own bin.', [
+        { path: `moves.${index}.toBinCode`, message: 'equals fromBinCode' },
       ])
     }
   }
-  if (fromBinCode === toBinCode) {
-    throw new ScenarioError(400, 'The item is already in the target bin.', [
-      { path: 'toBinCode', message: 'equals fromBinCode' },
-    ])
+
+  const { state } = applyMoves(latestStockSnapshot(), listMoves(scenario.id))
+  for (const [index, move] of moves.entries()) {
+    if (!applyMove(state, move)) {
+      throw new ScenarioError(
+        400,
+        `Item ${move.itemNo} is not in bin ${move.fromBinCode}.`,
+        [{ path: `moves.${index}.itemNo`, message: 'not in bin' }],
+      )
+    }
   }
 
-  const placement = applyMoves(latestStockSnapshot(), listMoves(scenario.id))
-  if (
-    !placement.some(
-      (token) => token.itemNo === itemNo && token.binCode === fromBinCode,
-    )
-  ) {
-    throw new ScenarioError(400, `Item ${itemNo} is not in bin ${fromBinCode}.`)
-  }
-
-  const swappedItemNo =
-    typeof input.swappedItemNo === 'string' && input.swappedItemNo.trim() !== ''
-      ? input.swappedItemNo.trim()
-      : null
-  if (
-    swappedItemNo !== null &&
-    !placement.some(
-      (token) => token.itemNo === swappedItemNo && token.binCode === toBinCode,
-    )
-  ) {
-    throw new ScenarioError(
-      400,
-      `Item ${swappedItemNo} is not in bin ${toBinCode}.`,
-    )
-  }
-
-  appendMove({
-    scenarioId: scenario.id,
-    itemNo,
-    fromBinCode,
-    toBinCode,
-    swappedItemNo,
-  })
-  const { scenario: refreshed } = requireScenario(scenario.id)
-  return scenarioDetail(refreshed)
+  appendMoves(scenario.id, moves)
+  return scenarioDetail(scenario)
 }
 
 export function undoMove(scenarioId: number): ScenarioDetail {
@@ -286,9 +304,95 @@ export function undoMove(scenarioId: number): ScenarioDetail {
   if (scenario.isBaseline) {
     throw new ScenarioError(400, `"${BASELINE_NAME}" cannot be changed.`)
   }
-  if (!removeLastMove(scenario.id)) {
+  if (removeLastGroup(scenario.id) === null) {
     throw new ScenarioError(400, 'There is no move to undo.')
   }
-  const refreshed = requireScenario(scenario.id)
-  return scenarioDetail(refreshed.scenario)
+  return scenarioDetail(scenario)
+}
+
+function scenarioRelocations(scenarioId: number): Relocations {
+  const baseline = latestStockSnapshot()
+  const { state } = applyMoves(baseline, listMoves(scenarioId))
+  return new Map(
+    netChanges(baseline, state).map((change) => [
+      relocationKey(change.itemNo, change.fromBinCode),
+      change.toBinCode,
+    ]),
+  )
+}
+
+export function relocationsFor(scenarioId: number): Relocations {
+  const { scenario } = requireScenario(scenarioId)
+  return scenarioRelocations(scenario.id)
+}
+
+export interface PickTimeTotals {
+  totalS: number
+  driveS: number
+  levelS: number
+  handlingS: number
+  dockS: number
+  lengthM: number
+}
+
+export interface ScenarioPickingTimes {
+  date: string
+  orderCount: number
+  changedOrderCount: number
+  scenario: PickTimeTotals
+  baseline: PickTimeTotals
+}
+
+const EPSILON_S = 1e-6
+
+function totals(day: ReturnType<typeof planDayRoutes>): PickTimeTotals {
+  const sum: PickTimeTotals = {
+    totalS: 0,
+    driveS: 0,
+    levelS: 0,
+    handlingS: 0,
+    dockS: 0,
+    lengthM: 0,
+  }
+  for (const { pickTime, lengthM } of day.orders) {
+    sum.totalS += pickTime.totalS
+    sum.driveS += pickTime.driveS
+    sum.levelS += pickTime.levelS
+    sum.handlingS += pickTime.handlingS
+    sum.dockS += pickTime.dockS
+    sum.lengthM += lengthM
+  }
+  return sum
+}
+
+export function getScenarioPickingTimes(
+  scenarioId: number,
+  date: unknown,
+): ScenarioPickingTimes {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new ScenarioError(400, 'Give the day as ?date=YYYY-MM-DD.', [
+      { path: 'date', message: 'is not YYYY-MM-DD' },
+    ])
+  }
+  const { scenario } = requireScenario(scenarioId)
+
+  const baselineDay = planDayRoutes(date)
+  const relocations = scenarioRelocations(scenario.id)
+  const scenarioDay =
+    relocations.size === 0 ? baselineDay : planDayRoutes(date, relocations)
+
+  const changedOrderCount = scenarioDay.orders.filter(
+    (order, index) =>
+      Math.abs(
+        order.pickTime.totalS - baselineDay.orders[index].pickTime.totalS,
+      ) > EPSILON_S,
+  ).length
+
+  return {
+    date,
+    orderCount: scenarioDay.orders.length,
+    changedOrderCount,
+    scenario: totals(scenarioDay),
+    baseline: totals(baselineDay),
+  }
 }

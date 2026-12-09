@@ -1,12 +1,13 @@
 import type { Request, Response } from 'express'
-import { findOrderProductsOnDate } from '../datalayer/orderStore.ts'
+import { findOrderDays, findOrderProductsOnDate } from '../datalayer/orderStore.ts'
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
 import { estimateOrderTimes } from '../service/orderTimeService.ts'
+import { relocationsFor, ScenarioError } from '../service/scenarioService.ts'
 
 export function getOrders(req: Request, res: Response) {
-  const date = req.query.date
+  const { date, scenario } = req.query
 
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     res.status(400).json({
@@ -15,7 +16,17 @@ export function getOrders(req: Request, res: Response) {
     return
   }
 
-  const routePlan = planDayRoutes(date)
+  let routePlan
+  try {
+    routePlan = planDayRoutes(
+      date,
+      scenario === undefined ? undefined : relocationsFor(Number(scenario)),
+    )
+  } catch (error) {
+    if (!(error instanceof ScenarioError)) throw error
+    res.status(error.status).json({ message: error.message })
+    return
+  }
   const productLines = findOrderProductsOnDate(date)
 
   // Group product lines by their parent order.
@@ -113,4 +124,8 @@ export async function uploadOrders(req: Request, res: Response) {
       issues: [],
     })
   }
+}
+
+export function getOrderDays(_req: Request, res: Response) {
+  res.json({ days: findOrderDays() })
 }

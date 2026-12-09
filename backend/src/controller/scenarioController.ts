@@ -4,7 +4,8 @@ import {
   createScenario,
   getScenario,
   getScenarioList,
-  moveItem,
+  getScenarioPickingTimes,
+  moveItems,
   undoMove,
 } from '../service/scenarioService.ts'
 
@@ -46,7 +47,7 @@ export function getScenarioDetail(req: Request, res: Response) {
 
 export function postMove(req: Request, res: Response) {
   try {
-    res.status(201).json(moveItem(scenarioId(req), req.body))
+    res.status(201).json(moveItems(scenarioId(req), req.body))
   } catch (error) {
     sendError(res, error)
   }
@@ -55,6 +56,14 @@ export function postMove(req: Request, res: Response) {
 export function postUndo(req: Request, res: Response) {
   try {
     res.json(undoMove(scenarioId(req)))
+  } catch (error) {
+    sendError(res, error)
+  }
+}
+
+export function getPickingTimes(req: Request, res: Response) {
+  try {
+    res.json(getScenarioPickingTimes(scenarioId(req), req.query.date))
   } catch (error) {
     sendError(res, error)
   }

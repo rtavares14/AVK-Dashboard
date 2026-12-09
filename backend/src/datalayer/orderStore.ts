@@ -1,4 +1,4 @@
-import { eq, max } from 'drizzle-orm'
+import { desc, eq, isNotNull, max } from 'drizzle-orm'
 import { getDatabase } from './database.ts'
 import { orderLines, orders, items } from './schema.ts'
 
@@ -48,4 +48,14 @@ export function findLatestPickDate() {
     .from(orders)
     .get()
   return row?.pickDate ?? null
+}
+
+export function findOrderDays() {
+  return getDatabase()
+    .selectDistinct({ pickDate: orders.pickDate })
+    .from(orders)
+    .where(isNotNull(orders.pickDate))
+    .orderBy(desc(orders.pickDate))
+    .all()
+    .flatMap(({ pickDate }) => (pickDate ? [pickDate] : []))
 }
