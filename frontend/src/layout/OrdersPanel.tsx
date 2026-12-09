@@ -1,0 +1,581 @@
+import { useCallback, useEffect, useState } from 'react'
+import { apiGet } from '../services/apiClient.ts'
+import { OrderImportButton } from './OrderImportButton.tsx'
+import { PRODUCT_TYPES } from '../features/ProductTypeFilter.tsx'
+import {
+  type ProductColours,
+  useProductColours,
+} from '../state/productColours.ts'
+
+interface OrderProduct {
+  lineId?: number
+  orderId: number
+  itemNo: string
+  description: string | null
+  quantity: number | null
+  binCode: string | null
+  valueClass: string | null
+}
+
+interface Point {
+  x: number
+  y: number
+}
+
+interface Stop {
+  binCode: string
+  point: Point
+}
+
+interface PickTime {
+  levelS: number
+  handlingS: number
+  dockS: number
+}
+
+interface OrderTimes {
+  orderId: number
+  driveTimeS: number
+  pickingTimeS: number
+  returnTimeS: number
+  totalTimeS: number
+}
+
+export interface PlannedOrder {
+  orderId: number
+  orderNo: string | null
+  customerNo?: string | null
+  products: OrderProduct[]
+  stops: Stop[]
+  path: Point[]
+  lengthM: number
+  unknownBinCodes: string[]
+  pickTime: PickTime
+}
+
+interface OrdersResponse {
+  date: string
+  totalS: number
+  orders: PlannedOrder[]
+}
+
+interface OrderTimesResponse {
+  success: boolean
+  message: string
+  data: OrderTimes
+}
+
+function getProductTypeColor(
+  valueClass: string | null,
+  colours: ProductColours | null,
+): string | null {
+  if (!valueClass || !colours) return null
+
+  const productType = PRODUCT_TYPES.find((type) => type.id === valueClass)
+
+  if (!productType) return null
+
+  return colours[productType.id]
+}
+
+function getTodayDate(): string {
+  const today = new Date()
+  const year = today.getFullYear()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+
+  return `${year}-${month}-${day}`
+}
+
+function getOrderBins(order: PlannedOrder): string[] {
+  return [
+    ...new Set(
+      order.products
+        .map((product) => product.binCode)
+        .filter((bin): bin is string => Boolean(bin)),
+    ),
+  ].toSorted()
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isOrderProduct(value: unknown): value is OrderProduct {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.orderId === 'number' &&
+    typeof value.itemNo === 'string' &&
+    (typeof value.description === 'string' || value.description === null) &&
+    (typeof value.quantity === 'number' || value.quantity === null) &&
+    (typeof value.binCode === 'string' || value.binCode === null) &&
+    (typeof value.valueClass === 'string' || value.valueClass === null)
+  )
+}
+
+function isPoint(value: unknown): value is Point {
+  if (!isRecord(value)) return false
+
+  return typeof value.x === 'number' && typeof value.y === 'number'
+}
+
+function isStop(value: unknown): value is Stop {
+  if (!isRecord(value)) return false
+
+  return typeof value.binCode === 'string' && isPoint(value.point)
+}
+
+function isPickTime(value: unknown): value is PickTime {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.levelS === 'number' &&
+    typeof value.handlingS === 'number' &&
+    typeof value.dockS === 'number'
+  )
+}
+
+function isPlannedOrder(value: unknown): value is PlannedOrder {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.orderId === 'number' &&
+    (typeof value.orderNo === 'string' || value.orderNo === null) &&
+    Array.isArray(value.products) &&
+    value.products.every(isOrderProduct) &&
+    Array.isArray(value.stops) &&
+    value.stops.every(isStop) &&
+    Array.isArray(value.path) &&
+    value.path.every(isPoint) &&
+    typeof value.lengthM === 'number' &&
+    Array.isArray(value.unknownBinCodes) &&
+    value.unknownBinCodes.every(
+      (bin): bin is string => typeof bin === 'string',
+    ) &&
+    isPickTime(value.pickTime)
+  )
+}
+
+function isOrdersResponse(value: unknown): value is OrdersResponse {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.date === 'string' &&
+    typeof value.totalS === 'number' &&
+    Array.isArray(value.orders) &&
+    value.orders.every(isPlannedOrder)
+  )
+}
+
+function isOrderTimes(value: unknown): value is OrderTimes {
+  if (!isRecord(value)) return false
+
+  return (
+    typeof value.orderId === 'number' &&
+    typeof value.driveTimeS === 'number' &&
+    typeof value.pickingTimeS === 'number' &&
+    typeof value.returnTimeS === 'number' &&
+    typeof value.totalTimeS === 'number'
+  )
+}
+
+function isOrderTimesResponse(value: unknown): value is OrderTimesResponse {
+  return (
+    isRecord(value) &&
+    typeof value.success === 'boolean' &&
+    typeof value.message === 'string' &&
+    isOrderTimes(value.data)
+  )
+}
+
+function formatDuration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+  const remainingSeconds = Math.round(seconds % 60)
+
+  if (minutes === 0) return `${remainingSeconds}s`
+
+  return `${minutes}m ${remainingSeconds}s`
+}
+
+function formatDate(date: string): string {
+  return new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
+async function loadOrdersFromApi(date: string): Promise<OrdersResponse> {
+  const result: unknown = await apiGet<unknown>(
+    `/orders?date=${encodeURIComponent(date)}`,
+  )
+
+  if (!isOrdersResponse(result)) {
+    throw new Error('The backend returned an invalid orders response.')
+  }
+
+  return result
+}
+
+async function loadOrderTimes(orderId: number): Promise<OrderTimes> {
+  const result: unknown = await apiGet<unknown>(`/orders/${orderId}/times`)
+
+  if (!isOrderTimesResponse(result)) {
+    throw new Error('The backend returned an invalid order times response.')
+  }
+
+  if (!result.success) {
+    throw new Error(result.message || 'Failed to retrieve order times.')
+  }
+
+  return result.data
+}
+
+function OrderTimeBar({ times }: { times: OrderTimes }) {
+  const total = times.totalTimeS
+
+  const driveWidth = total > 0 ? (times.driveTimeS / total) * 100 : 0
+  const pickingWidth = total > 0 ? (times.pickingTimeS / total) * 100 : 0
+  const returnWidth = total > 0 ? (times.returnTimeS / total) * 100 : 0
+
+  return (
+    <div className="mt-2">
+      <div
+        className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+        aria-label={`Drive ${formatDuration(times.driveTimeS)}, picking ${formatDuration(times.pickingTimeS)}, return ${formatDuration(times.returnTimeS)}, total ${formatDuration(total)}`}
+      >
+        <div className="bg-blue-900" style={{ width: `${driveWidth}%` }} />
+        <div className="bg-blue-600" style={{ width: `${pickingWidth}%` }} />
+        <div className="bg-sky-300" style={{ width: `${returnWidth}%` }} />
+      </div>
+
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-600">
+        <span>
+          <span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-900" />
+          Drive: {formatDuration(times.driveTimeS)}
+        </span>
+
+        <span>
+          <span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-600" />
+          Picking: {formatDuration(times.pickingTimeS)}
+        </span>
+
+        <span>
+          <span className="mr-1 inline-block h-2 w-2 rounded-full bg-sky-300" />
+          Return: {formatDuration(times.returnTimeS)}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+export function OrdersPanel({
+  selectedOrderId,
+  onSelectOrder,
+}: {
+  selectedOrderId: number | null
+  onSelectOrder: (order: PlannedOrder) => void
+}) {
+  const colours = useProductColours()
+
+  const [orders, setOrders] = useState<PlannedOrder[]>([])
+  const [selectedDate, setSelectedDate] = useState(getTodayDate)
+  const [loadingOrders, setLoadingOrders] = useState(true)
+  const [message, setMessage] = useState('')
+  const [searchTerm, setSearchTerm] = useState('')
+  const [orderTimes, setOrderTimes] = useState<Record<number, OrderTimes>>({})
+
+  const fetchOrders = useCallback(async (date: string) => {
+    const result = await loadOrdersFromApi(date)
+
+    setOrders(result.orders)
+    setOrderTimes({})
+
+    const times = await Promise.all(
+      result.orders.map(async (order) => {
+        try {
+          const orderTime = await loadOrderTimes(order.orderId)
+
+          return {
+            orderId: order.orderId,
+            times: orderTime,
+          }
+        } catch (error) {
+          console.error(
+            `Failed to load times for order ${order.orderId}:`,
+            error,
+          )
+
+          return null
+        }
+      }),
+    )
+
+    setOrderTimes(
+      Object.fromEntries(
+        times
+          .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+          .map(({ orderId, times: orderTime }) => [orderId, orderTime]),
+      ),
+    )
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function fetchInitialOrders() {
+      setLoadingOrders(true)
+      setMessage('')
+
+      try {
+        await fetchOrders(selectedDate)
+      } catch (error) {
+        if (!cancelled) {
+          setOrders([])
+          setOrderTimes({})
+          setMessage(
+            error instanceof Error
+              ? error.message
+              : 'Failed to retrieve orders.',
+          )
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingOrders(false)
+        }
+      }
+    }
+
+    void fetchInitialOrders()
+
+    return () => {
+      cancelled = true
+    }
+  }, [fetchOrders, selectedDate])
+
+  const search = searchTerm.trim().toLowerCase()
+
+  const filteredOrders = orders.filter(
+    (order) =>
+      !search ||
+      (order.orderNo ?? '').toLowerCase().includes(search) ||
+      (order.customerNo ?? '').toLowerCase().includes(search) ||
+      getOrderBins(order).some((bin) => bin.toLowerCase().includes(search)) ||
+      order.products.some(
+        (product) =>
+          product.itemNo.toLowerCase().includes(search) ||
+          (product.description ?? '').toLowerCase().includes(search),
+      ),
+  )
+
+  const previousDate = () => {
+    const date = new Date(`${selectedDate}T00:00:00`)
+    date.setDate(date.getDate() - 1)
+
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+
+    setSelectedDate(`${year}-${month}-${day}`)
+  }
+
+  const nextDate = () => {
+    const date = new Date(`${selectedDate}T00:00:00`)
+    date.setDate(date.getDate() + 1)
+
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+
+    setSelectedDate(`${year}-${month}-${day}`)
+  }
+
+  const handleImportComplete = async () => {
+    setMessage('')
+    setLoadingOrders(true)
+
+    try {
+      await fetchOrders(selectedDate)
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : 'Failed to retrieve orders.',
+      )
+    } finally {
+      setLoadingOrders(false)
+    }
+  }
+
+  return (
+    <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
+      <OrderImportButton onImportComplete={handleImportComplete} />
+
+      <div className="flex items-center justify-between gap-1">
+        <button
+          type="button"
+          onClick={previousDate}
+          aria-label="Previous day"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100"
+        >
+          &#8592;
+        </button>
+
+        <div className="min-w-0 flex-1 text-center">
+          <label
+            htmlFor="orders-date"
+            className="block text-xs font-semibold text-slate-800"
+          >
+            {formatDate(selectedDate)}
+          </label>
+
+          <input
+            id="orders-date"
+            type="date"
+            value={selectedDate}
+            onChange={(event) => setSelectedDate(event.target.value)}
+            className="mt-1 max-w-full rounded border border-slate-200 px-2 py-1 text-xs"
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={nextDate}
+          aria-label="Next day"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100"
+        >
+          &#8594;
+        </button>
+      </div>
+
+      <input
+        type="search"
+        value={searchTerm}
+        onChange={(event) => setSearchTerm(event.target.value)}
+        placeholder="Search order, product or bin"
+        className="h-9 min-w-0 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-800"
+      />
+
+      {message && (
+        <output
+          role="alert"
+          className="rounded-lg bg-red-50 p-2 text-xs text-red-800"
+        >
+          {message}
+        </output>
+      )}
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+        {loadingOrders ? (
+          <p className="text-sm text-slate-500">Loading orders...</p>
+        ) : filteredOrders.length > 0 ? (
+          filteredOrders.map((order) => (
+            <button
+              type="button"
+              key={order.orderId}
+              onClick={() => onSelectOrder(order)}
+              aria-pressed={selectedOrderId === order.orderId}
+              className={`w-full rounded-lg border p-3 text-left transition-colors ${
+                selectedOrderId === order.orderId
+                  ? 'border-orange-500 bg-orange-50'
+                  : 'border-slate-200 bg-white hover:border-slate-300'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-800">
+                      {order.orderNo ?? 'Unnamed order'}
+                    </h3>
+
+                    <span className="shrink-0 text-xs text-slate-600">
+                      · {order.products.length} lines
+                    </span>
+                  </div>
+
+                  <span className="shrink-0 text-sm font-bold text-slate-800">
+                    {orderTimes[order.orderId]
+                      ? formatDuration(orderTimes[order.orderId].totalTimeS)
+                      : 'Calculating...'}
+                  </span>
+                </div>
+
+                {orderTimes[order.orderId] && (
+                  <OrderTimeBar times={orderTimes[order.orderId]} />
+                )}
+              </div>
+
+              {selectedOrderId === order.orderId && (
+                <div className="mt-3 border-t border-slate-200 pt-2">
+                  {order.products.length > 0 ? (
+                    <div className="divide-y divide-slate-200">
+                      {order.products.map((product, index) => {
+                        const typeColor = getProductTypeColor(
+                          product.valueClass,
+                          colours,
+                        )
+
+                        return (
+                          <div
+                            key={
+                              product.lineId ??
+                              `${product.itemNo}-${product.binCode ?? 'no-bin'}-${index}`
+                            }
+                            className="py-2 text-xs"
+                          >
+                            <p className="flex items-center gap-2 font-bold text-slate-800">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+                                {index + 1}
+                              </span>
+
+                              {product.binCode ?? 'No bin assigned'}
+                            </p>
+
+                            <p className="mt-1 flex flex-wrap items-center gap-x-1 text-slate-600">
+                              <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+                                {typeColor && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="inline-block h-3 w-3 shrink-0 rounded-sm border border-black/10"
+                                    style={{ backgroundColor: typeColor }}
+                                  />
+                                )}
+                                Type {product.valueClass ?? 'Unknown'}
+                              </span>
+
+                              <span>·</span>
+                              <span>{product.itemNo}</span>
+                              <span>·</span>
+                              <span>
+                                {product.description?.trim() ||
+                                  'No description'}
+                              </span>
+                            </p>
+
+                            <p className="mt-1 text-slate-500">
+                              Quantity: {product.quantity ?? '—'}
+                            </p>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <p className="py-2 text-xs text-slate-500">
+                      No picks recorded for this order.
+                    </p>
+                  )}
+                </div>
+              )}
+            </button>
+          ))
+        ) : (
+          <p className="text-sm text-slate-500">
+            {searchTerm.trim()
+              ? 'No orders match your search.'
+              : `No orders found for ${formatDate(selectedDate)}.`}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
