@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiGet } from '../services/apiClient.ts'
 import { OrderImportButton } from './OrderImportButton.tsx'
+import {
+  PRODUCT_TYPES,
+} from '../features/ProductTypeFilter.tsx'
+
+
 
 interface OrderProduct {
   lineId?: number
@@ -9,6 +14,7 @@ interface OrderProduct {
   description: string | null
   quantity: number | null
   binCode: string | null
+  valueClass: string | null
 }
 
 interface Point {
@@ -60,6 +66,14 @@ interface OrderTimesResponse {
   data: OrderTimes
 }
 
+function getProductTypeColor(valueClass: string | null): string | null {
+  if (!valueClass) return null
+
+  const productType = PRODUCT_TYPES.find((type) => type.id === valueClass)
+
+  return productType?.color ?? null
+}
+
 function getTodayDate(): string {
   const today = new Date()
   const year = today.getFullYear()
@@ -91,7 +105,8 @@ function isOrderProduct(value: unknown): value is OrderProduct {
     typeof value.itemNo === 'string' &&
     (typeof value.description === 'string' || value.description === null) &&
     (typeof value.quantity === 'number' || value.quantity === null) &&
-    (typeof value.binCode === 'string' || value.binCode === null)
+    (typeof value.binCode === 'string' || value.binCode === null) &&
+    (typeof value.valueClass === 'string' || value.valueClass === null)
   )
 }
 
@@ -255,9 +270,11 @@ function OrderTimeBar({ times }: { times: OrderTimes }) {
 export function OrdersPanel({
   selectedOrderId,
   onSelectOrder,
+  canImportOrders,
 }: {
   selectedOrderId: number | null
   onSelectOrder: (order: PlannedOrder) => void
+  canImportOrders: boolean
 }) {
   const [orders, setOrders] = useState<PlannedOrder[]>([])
   const [selectedDate, setSelectedDate] = useState(getTodayDate)
@@ -388,7 +405,15 @@ export function OrdersPanel({
 
   return (
     <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
-      <OrderImportButton onImportComplete={handleImportComplete} />
+      <OrderImportButton
+        disabled={!canImportOrders}
+        onImportComplete={handleImportComplete}
+      />
+      {!canImportOrders && (
+        <p className="text-xs text-slate-500">
+          Import the warehouse layout, bins and items before importing picks.
+        </p>
+      )}
 
       <div className="flex items-center justify-between gap-1">
         <button
@@ -503,13 +528,28 @@ export function OrdersPanel({
 
                             {product.binCode ?? 'No bin assigned'}
                           </p>
-
-                          <p className="mt-1 text-slate-600">
-                            <span className="font-medium text-slate-700">
-                              {product.itemNo}
+                          <p className="mt-1 flex flex-wrap items-center gap-x-1 text-slate-600">
+                            <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+                              {getProductTypeColor(product.valueClass) && (
+                                <span
+                                  aria-hidden="true"
+                                  className="inline-block h-3 w-3 shrink-0 rounded-sm border border-black/10"
+                                  style={{
+                                    backgroundColor: getProductTypeColor(
+                                      product.valueClass,
+                                    )!,
+                                  }}
+                                />
+                              )}
+                              Type {product.valueClass ?? 'Unknown'}
                             </span>
-                            {' · '}
-                            {product.description?.trim() || 'No description'}
+
+                            <span>·</span>
+                            <span>{product.itemNo}</span>
+                            <span>·</span>
+                            <span>
+                              {product.description?.trim() || 'No description'}
+                            </span>
                           </p>
 
                           <p className="mt-1 text-slate-500">

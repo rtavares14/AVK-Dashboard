@@ -11,6 +11,7 @@ export function findOrderProductsOnDate(date: string) {
       description: items.description,
       quantity: orderLines.quantity,
       binCode: orderLines.binCode,
+      valueClass: items.valueClass,
     })
     .from(orders)
     .innerJoin(orderLines, eq(orderLines.orderId, orders.id))

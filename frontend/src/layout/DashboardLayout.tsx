@@ -48,6 +48,10 @@ export function DashboardLayout() {
 
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
+  const canImportOrders =
+    Boolean(layout) &&
+    itemsImport.result?.ok === true &&
+    binsImport.result?.ok === true
 
   const [binTypes, setBinTypes] = useState<BinTypes | null>(null)
 
@@ -158,6 +162,7 @@ export function DashboardLayout() {
           <OrdersPanel
             selectedOrderId={selectedOrder?.orderId ?? null}
             onSelectOrder={handleSelectOrder}
+            canImportOrders={canImportOrders}
           />
         </Panel>
       </main>
