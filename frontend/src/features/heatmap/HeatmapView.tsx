@@ -7,6 +7,8 @@ import {
 } from '../../services/heatmapService.ts'
 import type { Warehouse } from '../../scene/floorPlan.ts'
 import type { MapLayersState } from '../MapLayers.tsx'
+import { HeatLegend } from './HeatLegend.tsx'
+import { heatColour } from './heatColour.ts'
 
 const LEVEL_NAMES: Record<TrafficLevel, string> = {
   low: 'Low',
@@ -36,31 +38,12 @@ function formatDay(date: string) {
   })
 }
 
-// Yellow turning orange and then dark red up to the high threshold, and
-// see-through below the medium threshold, so the colour fades out with the
-// heat around a route. Hotter is also darker, so it reads without colour vision.
-function heatColour(heat: number, { mediumFrom, highFrom }: Heatmap['levels']) {
-  const hot = Math.min(heat / highFrom, 1)
-  const opacity = Math.min(heat / mediumFrom, 1)
-  return `hsl(${50 - 50 * hot} 95% ${62 - 20 * hot}% / ${opacity})`
-}
-
 // For example "High traffic: 23 passes", or "Medium traffic nearby" for a
 // cell no route drives into
 function cellTitle({ level, passes }: Heatmap['cells'][number]) {
   const traffic = `${LEVEL_NAMES[level]} traffic`
   if (passes === 0) return `${traffic} nearby`
   return `${traffic}: ${passes} ${passes === 1 ? 'pass' : 'passes'}`
-}
-
-// One part of the legend bar per level, from the heat the level starts at to
-// the heat the next one starts at
-function legendParts({ mediumFrom, highFrom }: Heatmap['levels']) {
-  return [
-    { label: `Low: under ${mediumFrom}`, from: 0, to: mediumFrom },
-    { label: `Medium: ${mediumFrom} or more`, from: mediumFrom, to: highFrom },
-    { label: `High: ${highFrom} or more`, from: highFrom, to: highFrom },
-  ]
 }
 
 // The floor seen from above, with the forklift traffic of a day on it
@@ -200,19 +183,7 @@ export function HeatmapView({
       {heatmap && (
         <div className="flex flex-wrap items-end gap-x-4 gap-y-1 border-t border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
           <span className="font-semibold">Passes per day</span>
-          <span className="flex">
-            {legendParts(heatmap.levels).map(({ label, from, to }) => (
-              <span key={label} className="flex w-32 flex-col gap-1">
-                <span
-                  className="h-2.5"
-                  style={{
-                    background: `linear-gradient(to right, ${heatColour(from, heatmap.levels)}, ${heatColour(to, heatmap.levels)})`,
-                  }}
-                />
-                {label}
-              </span>
-            ))}
-          </span>
+          <HeatLegend levels={heatmap.levels} />
         </div>
       )}
     </div>
