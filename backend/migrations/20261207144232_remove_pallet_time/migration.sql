@@ -1,0 +1,1 @@
+ALTER TABLE `Settings` DROP COLUMN `pallet_time_s`;

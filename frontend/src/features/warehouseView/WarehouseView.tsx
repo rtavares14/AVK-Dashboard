@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useProductColours } from '../../state/productColours.ts'
 import { WarehouseScene } from '../../scene/WarehouseScene.tsx'
 import { parseLayout } from '../../scene/floorPlan.ts'
 import type { MapLayersState } from '../MapLayers.tsx'
@@ -37,9 +38,10 @@ export function WarehouseView({
     [layout],
   )
 
+  const colours = useProductColours()
   const colors = useMemo(
-    () => binTypes && typeColors(binTypes, productType),
-    [binTypes, productType],
+    () => binTypes && colours && typeColors(binTypes, productType, colours),
+    [binTypes, productType, colours],
   )
 
   if (layout === undefined) return null

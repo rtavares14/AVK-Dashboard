@@ -1,9 +1,15 @@
+import {
+  useProductColours,
+  type ProductColours,
+} from '../state/productColours.ts'
+
+// The colours come from the settings page
 export const PRODUCT_TYPES = [
-  { id: 'A', label: 'Type A', color: '#93c2b0' },
-  { id: 'B', label: 'Type B', color: '#e3c27d' },
-  { id: 'C', label: 'Type C', color: '#a99ad3' },
-  { id: 'empty', label: 'Empty', color: '#c4c9cf' },
-  { id: 'mixed', label: 'Mixed', color: '#d99d8b' },
+  { id: 'A', label: 'Type A' },
+  { id: 'B', label: 'Type B' },
+  { id: 'C', label: 'Type C' },
+  { id: 'empty', label: 'Empty' },
+  { id: 'mixed', label: 'Mixed' },
 ] as const
 
 export type ProductTypeId = (typeof PRODUCT_TYPES)[number]['id']
@@ -17,7 +23,11 @@ function combine(a: ProductTypeId | undefined, b: ProductTypeId) {
 }
 
 // Colour per box ID; a rack or level gets the one type its non-empty bins share
-export function typeColors(binTypes: BinTypes, filter: ProductTypeId | null) {
+export function typeColors(
+  binTypes: BinTypes,
+  filter: ProductTypeId | null,
+  colours: ProductColours,
+) {
   const types = new Map<string, ProductTypeId>()
   for (const [code, type] of Object.entries(binTypes)) {
     const parts = code.split('-')
@@ -29,18 +39,20 @@ export function typeColors(binTypes: BinTypes, filter: ProductTypeId | null) {
   }
   const colors = new Map<string, string>()
   for (const [id, type] of types) {
-    const color = PRODUCT_TYPES.find((t) => t.id === type)?.color ?? FADED
+    const color = colours[type]
     colors.set(id, filter === null || filter === type ? color : FADED)
   }
   return colors
 }
 
-const ALL_SWATCH = `conic-gradient(${PRODUCT_TYPES.map((t) => t.color).join(', ')})`
-
-const OPTIONS = [
-  { id: null, label: 'All types', swatch: ALL_SWATCH },
-  ...PRODUCT_TYPES.map((t) => ({ id: t.id, label: t.label, swatch: t.color })),
-]
+// Swatches stay blank until the colours have loaded
+function filterOptions(colours: ProductColours | null) {
+  const all = colours && `conic-gradient(${Object.values(colours).join(', ')})`
+  return [
+    { id: null, label: 'All types', swatch: all },
+    ...PRODUCT_TYPES.map((t) => ({ ...t, swatch: colours?.[t.id] })),
+  ]
+}
 
 export function ProductTypeFilter({
   value,
@@ -52,13 +64,14 @@ export function ProductTypeFilter({
   binTypes: BinTypes | null
 }) {
   const counts = binTypes && countTypes(binTypes)
+  const options = filterOptions(useProductColours())
   return (
     <fieldset className="mt-5">
       <legend className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
         Product type
       </legend>
       <ul className="mt-2 space-y-1">
-        {OPTIONS.map((option) => {
+        {options.map((option) => {
           const selected = option.id === value
           const count =
             counts &&
@@ -78,7 +91,7 @@ export function ProductTypeFilter({
                 <span
                   aria-hidden
                   className="size-4 rounded border border-black/10"
-                  style={{ background: option.swatch }}
+                  style={{ background: option.swatch ?? undefined }}
                 />
                 {option.label}
                 {count !== null && (

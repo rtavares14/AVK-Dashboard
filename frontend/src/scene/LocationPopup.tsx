@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { errorText } from '../services/apiClient.ts'
-import { PRODUCT_TYPES } from '../features/ProductTypeFilter.tsx'
+import {
+  useProductColours,
+  type ProductColours,
+} from '../state/productColours.ts'
 import { getBinStock, type BinStock } from '../services/binService.ts'
 import { binsIn, type Detail } from './floorPlan.ts'
 
@@ -153,6 +156,7 @@ function BinContents({
   showCode: boolean
   stock: BinStock[]
 }) {
+  const colours = useProductColours()
   return (
     <div className="border-b border-slate-100 py-2 last:border-0">
       {showCode && (
@@ -178,8 +182,10 @@ function BinContents({
                       row.quantity === null ? undefined : String(row.quantity)
                     }
                     // Fits 4 characters; SHORT_QUANTITY keeps every amount at that
-                    className={`inline-flex w-15 justify-between gap-1.5 rounded-full px-2 whitespace-nowrap tabular-nums ${classColor(row.valueClass) ? 'text-slate-900' : 'bg-slate-100 text-slate-600'}`}
-                    style={{ backgroundColor: classColor(row.valueClass) }}
+                    className={`inline-flex w-15 justify-between gap-1.5 rounded-full px-2 whitespace-nowrap tabular-nums ${classColor(colours, row.valueClass) ? 'text-slate-900' : 'bg-slate-100 text-slate-600'}`}
+                    style={{
+                      backgroundColor: classColor(colours, row.valueClass),
+                    }}
                   >
                     <b>{row.valueClass ?? '–'}</b>
                     {row.quantity === null
@@ -197,8 +203,10 @@ function BinContents({
 }
 
 // A, B and C use the 3D view's colours; X, U and no class stay grey
-function classColor(valueClass: string | null) {
-  return PRODUCT_TYPES.find((type) => type.id === valueClass)?.color
+function classColor(colours: ProductColours | null, valueClass: string | null) {
+  return valueClass === 'A' || valueClass === 'B' || valueClass === 'C'
+    ? colours?.[valueClass]
+    : undefined
 }
 
 // 40204 → 40K, 1500 → 1.5K, 151.5 → 152, 2.4 → 2.4: at most 4 characters

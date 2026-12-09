@@ -17,6 +17,10 @@ import {
   type ProductTypeId,
 } from '../features/ProductTypeFilter.tsx'
 import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
+import {
+  ProductColoursContext,
+  useLoadProductColours,
+} from '../state/productColours.ts'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
@@ -39,6 +43,7 @@ export function DashboardLayout() {
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
 
+  const productColours = useLoadProductColours()
   const [binTypes, setBinTypes] = useState<BinTypes | null>(null)
   // Any import can change the types; without them bins stay uncoloured
   useEffect(() => {
@@ -46,86 +51,91 @@ export function DashboardLayout() {
   }, [layout, itemsImport.result, binsImport.result])
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
-      <DashboardHeader />
-      <div className="flex h-16 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-6">
-        <ScenarioTabs />
-        <ImportFileButton
-          label="Import layout file"
-          accept=".json,application/json"
-          onImport={(file) => void importFile(file)}
-        />
-        <ImportFileButton
-          label="Import items"
-          accept=".xlsx"
-          onImport={(file) => void itemsImport.importFile(file)}
-        />
-        <ImportFileButton
-          label="Import bins"
-          accept=".xlsx"
-          onImport={(file) => void binsImport.importFile(file)}
-        />
-      </div>
-      {error && (
-        <p
-          role="alert"
-          className="max-h-40 overflow-y-auto border-b border-red-200 bg-red-50 px-6 py-3 text-sm whitespace-pre-line text-red-800"
-        >
-          {error}
-        </p>
-      )}
-      {[itemsImport.result, binsImport.result].map(
-        (result, index) =>
-          result && (
-            <p
-              key={index}
-              role={result.ok ? 'status' : 'alert'}
-              className={`max-h-40 overflow-y-auto border-b px-6 py-3 text-sm whitespace-pre-line ${
-                result.ok
-                  ? 'border-green-200 bg-green-50 text-green-800'
-                  : 'border-red-200 bg-red-50 text-red-800'
-              }`}
-            >
-              {result.text}
-            </p>
-          ),
-      )}
-      <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[264px_minmax(0,1fr)_344px]">
-        <Panel
-          title="Layers"
-          description="Choose what is drawn on the warehouse."
-        >
-          <ProductTypeFilter
-            value={productType}
-            onChange={setProductType}
-            binTypes={binTypes}
+    <ProductColoursContext value={productColours}>
+      <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
+        <DashboardHeader />
+        <div className="flex h-16 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-6">
+          <ScenarioTabs />
+          <ImportFileButton
+            label="Import layout file"
+            accept=".json,application/json"
+            onImport={(file) => void importFile(file)}
           />
-          <LevelFilter
-            value={levelLimit}
-            max={levelCount}
-            onChange={setLevelLimit}
+          <ImportFileButton
+            label="Import items"
+            accept=".xlsx"
+            onImport={(file) => void itemsImport.importFile(file)}
           />
-          <MapLayers value={mapLayers} onChange={setMapLayers} />
-        </Panel>
-        <Panel
-          title="Warehouse view"
-          description="Racks, levels and pallet locations."
-          className="h-[70vh] lg:h-auto"
-        >
-          <div className="mt-4 min-h-0 flex-1">
-            <WarehouseView
-              layout={layout}
+          <ImportFileButton
+            label="Import bins"
+            accept=".xlsx"
+            onImport={(file) => void binsImport.importFile(file)}
+          />
+        </div>
+        {error && (
+          <p
+            role="alert"
+            className="max-h-40 overflow-y-auto border-b border-red-200 bg-red-50 px-6 py-3 text-sm whitespace-pre-line text-red-800"
+          >
+            {error}
+          </p>
+        )}
+        {[itemsImport.result, binsImport.result].map(
+          (result, index) =>
+            result && (
+              <p
+                key={index}
+                role={result.ok ? 'status' : 'alert'}
+                className={`max-h-40 overflow-y-auto border-b px-6 py-3 text-sm whitespace-pre-line ${
+                  result.ok
+                    ? 'border-green-200 bg-green-50 text-green-800'
+                    : 'border-red-200 bg-red-50 text-red-800'
+                }`}
+              >
+                {result.text}
+              </p>
+            ),
+        )}
+        <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[264px_minmax(0,1fr)_344px]">
+          <Panel
+            title="Layers"
+            description="Choose what is drawn on the warehouse."
+          >
+            <ProductTypeFilter
+              value={productType}
+              onChange={setProductType}
               binTypes={binTypes}
-              productType={productType}
-              mapLayers={mapLayers}
-              levelLimit={levelLimit}
             />
-          </div>
-        </Panel>
-        <Panel title="Orders" description="Import and manage warehouse orders.">
-          <OrderImportButton />
-        </Panel>
-      </main>
-    </div>
+            <LevelFilter
+              value={levelLimit}
+              max={levelCount}
+              onChange={setLevelLimit}
+            />
+            <MapLayers value={mapLayers} onChange={setMapLayers} />
+          </Panel>
+          <Panel
+            title="Warehouse view"
+            description="Racks, levels and pallet locations."
+            className="h-[70vh] lg:h-auto"
+          >
+            <div className="mt-4 min-h-0 flex-1">
+              <WarehouseView
+                layout={layout}
+                binTypes={binTypes}
+                productType={productType}
+                mapLayers={mapLayers}
+                levelLimit={levelLimit}
+              />
+            </div>
+          </Panel>
+          <Panel
+            title="Orders"
+            description="Import and manage warehouse orders."
+          >
+            <OrderImportButton />
+          </Panel>
+        </main>
+      </div>
+    </ProductColoursContext>
   )
 }
