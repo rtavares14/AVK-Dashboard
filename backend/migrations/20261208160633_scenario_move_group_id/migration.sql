@@ -1,0 +1,1 @@
+ALTER TABLE `ScenarioMove` ADD `group_id` integer;

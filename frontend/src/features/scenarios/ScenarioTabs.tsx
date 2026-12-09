@@ -10,7 +10,7 @@ interface Props {
   activeId: number | null
   busy: boolean
   onSelect: (id: number) => void
-  onCreate: (name: string, copyFrom?: number) => void
+  onCreate: (name: string, copyFrom?: number) => Promise<boolean>
 }
 
 export function ScenarioTabs({
@@ -30,13 +30,18 @@ export function ScenarioTabs({
   const active =
     scenarios.find((scenario) => scenario.id === activeId) ?? baseline
 
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if (name.trim() === '') return
-    onCreate(name.trim(), copyFrom)
+  const source = copyFrom ?? baseline?.id
+
+  function close() {
     setName('')
     setCopyFrom(undefined)
     setShowForm(false)
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (name.trim() === '' || busy) return
+    if (await onCreate(name.trim(), source)) close()
   }
 
   return (
@@ -63,24 +68,27 @@ export function ScenarioTabs({
       )}
 
       {showForm ? (
-        <form className="flex shrink-0 items-center gap-2" onSubmit={submit}>
+        <form
+          className="flex shrink-0 items-center gap-2"
+          onSubmit={(event) => void submit(event)}
+        >
           <input
             aria-label="Scenario name"
             placeholder="Scenario name"
+            // oxlint-disable-next-line jsx-a11y/no-autofocus
+            autoFocus
+            maxLength={80}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            className="h-10 w-44 rounded-lg border border-slate-300 px-3 text-sm"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') close()
+            }}
+            className="h-10 w-44 rounded-lg border border-slate-300 px-3 text-sm focus:outline-2 focus:outline-blue-600"
           />
           <select
             aria-label="Copy from"
-            value={copyFrom ?? ''}
-            onChange={(event) =>
-              setCopyFrom(
-                event.target.value === ''
-                  ? undefined
-                  : Number(event.target.value),
-              )
-            }
+            value={source ?? ''}
+            onChange={(event) => setCopyFrom(Number(event.target.value))}
             className="h-10 rounded-lg border border-slate-300 bg-white px-2 text-sm"
           >
             {scenarios.map((scenario) => (
@@ -98,7 +106,7 @@ export function ScenarioTabs({
           </button>
           <button
             type="button"
-            onClick={() => setShowForm(false)}
+            onClick={close}
             className={`${BUTTON} border border-slate-300 text-slate-900`}
           >
             Cancel

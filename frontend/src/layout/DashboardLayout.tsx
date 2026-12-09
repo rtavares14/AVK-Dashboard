@@ -4,12 +4,14 @@ import { maxLevels } from '../scene/floorPlan.ts'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
+import { PickingTimeSummary } from '../features/scenarios/PickingTimeSummary.tsx'
 import { ScenarioPanel } from '../features/scenarios/ScenarioPanel.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
 import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
+import { usePickingTimes } from '../state/usePickingTimes.ts'
 import { useScenarios } from '../state/useScenarios.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
 import { OrderImportButton } from './OrderImportButton.tsx'
@@ -25,7 +27,7 @@ import {
 } from '../state/productColours.ts'
 
 export function DashboardLayout() {
-  const { layout, error, importFile } = useWarehouseLayout()
+  const { layout, error, importFile: importLayoutFile } = useWarehouseLayout()
   const [productType, setProductType] = useState<ProductTypeId | null>(null)
   const [mapLayers, setMapLayers] = useState<MapLayersState>({
     rackLabels: true,
@@ -37,21 +39,31 @@ export function DashboardLayout() {
   const levelLimit =
     levelChoice !== null && levelChoice < levelCount ? levelChoice : null
   const scenarios = useScenarios(layout != null)
+  const pickingTimes = usePickingTimes(scenarios.detail)
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
+    refreshImportedData()
     return `Imported ${itemCount} items from ${file.name}.`
   })
   const binsImport = useFileImport(async (file) => {
     const { stockCount, snapshotDate, skipped } = await importBins(file)
+    refreshImportedData()
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
 
   const productColours = useLoadProductColours()
-  const [binTypes, setBinTypes] = useState<BinTypes | null>(null)
-  // Any import can change the types; without them bins stay uncoloured
-  useEffect(() => {
-    getBinTypes().then(setBinTypes, () => setBinTypes(null))
-  }, [layout, itemsImport.result, binsImport.result])
+  const [importedTypes, setImportedTypes] = useState<BinTypes | null>(null)
+  function loadImportedTypes() {
+    getBinTypes().then(setImportedTypes, () => setImportedTypes(null))
+  }
+  useEffect(loadImportedTypes, [])
+
+  function refreshImportedData() {
+    loadImportedTypes()
+    void scenarios.refresh()
+  }
+
+  const binTypes = scenarios.detail?.types ?? importedTypes
 
   return (
     <ProductColoursContext value={productColours}>
@@ -63,12 +75,14 @@ export function DashboardLayout() {
             activeId={scenarios.active?.id ?? null}
             busy={scenarios.busy}
             onSelect={scenarios.select}
-            onCreate={(name, copyFrom) => void scenarios.create(name, copyFrom)}
+            onCreate={scenarios.create}
           />
           <ImportFileButton
             label="Import layout file"
             accept=".json,application/json"
-            onImport={(file) => void importFile(file)}
+            onImport={(file) =>
+              void importLayoutFile(file).then(refreshImportedData)
+            }
           />
           <ImportFileButton
             label="Import items"
@@ -143,8 +157,16 @@ export function DashboardLayout() {
                 mapLayers={mapLayers}
                 levelLimit={levelLimit}
                 onBinClick={scenarios.clickBin}
-                sourceBinCode={scenarios.source?.binCode ?? null}
+                sourceBinCodes={[
+                  ...new Set(scenarios.sources.map((source) => source.binCode)),
+                ]}
                 targetBinCode={scenarios.target?.binCode ?? null}
+                placement={scenarios.detail?.placement ?? null}
+                popupLocked={Boolean(
+                  scenarios.sources.length ||
+                  scenarios.target ||
+                  scenarios.pendingBin,
+                )}
               />
             </div>
           </Panel>
@@ -154,24 +176,44 @@ export function DashboardLayout() {
               description="Import and manage warehouse orders."
               className="shrink-0"
             >
-              <OrderImportButton />
+              <OrderImportButton onImported={pickingTimes.reloadDays} />
             </Panel>
             <Panel
               title="Scenario"
-              description="Moves and items of the selected scenario."
+              description="Picking time, moves and items of the selected scenario."
               className="shrink-0"
             >
               <ScenarioPanel
                 layoutReady={layout != null}
                 detail={scenarios.detail}
-                source={scenarios.source}
+                pickingTime={
+                  scenarios.detail && (
+                    <PickingTimeSummary
+                      isBaseline={scenarios.detail.scenario.isBaseline}
+                      days={pickingTimes.days}
+                      day={pickingTimes.day}
+                      onDayChange={pickingTimes.setDay}
+                      times={pickingTimes.times}
+                      recalculating={pickingTimes.recalculating}
+                      error={pickingTimes.error}
+                    />
+                  )
+                }
+                sources={scenarios.sources}
                 target={scenarios.target}
+                pendingBin={scenarios.pendingBin}
+                mode={scenarios.mode}
                 busy={scenarios.busy}
                 onUndo={() => void scenarios.undo()}
                 onPickRow={scenarios.pickRow}
+                onPickTargetBin={scenarios.pickTargetBin}
                 onConfirmMove={() => void scenarios.confirmMove()}
                 onClearSelection={scenarios.clearSelection}
                 onClearTarget={scenarios.clearTarget}
+                onClearPendingBin={scenarios.clearPendingBin}
+                onCancelPendingBin={scenarios.cancelPendingBin}
+                onPickAllPendingBin={scenarios.pickAllPendingBin}
+                onChangeMode={scenarios.changeMode}
               />
             </Panel>
           </div>

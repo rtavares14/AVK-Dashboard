@@ -88,8 +88,10 @@ export function latestStockSnapshot() {
     .select({
       itemNo: stock.itemNo,
       binCode: stock.binCode,
+      valueClass: items.valueClass,
     })
     .from(stock)
+    .innerJoin(items, eq(items.itemNo, stock.itemNo))
     .where(eq(stock.snapshotDate, latest))
     .orderBy(asc(stock.binCode), asc(stock.itemNo))
     .all()

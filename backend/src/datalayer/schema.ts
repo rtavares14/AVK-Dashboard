@@ -188,7 +188,6 @@ export const scenarios = sqliteTable('Scenario', {
   createdAt: integer('created_at', { mode: 'timestamp' }),
 })
 
-// One product moved to another bin in a scenario. A swap is two moves.
 export const scenarioMoves = sqliteTable('ScenarioMove', {
   id: integer('id').primaryKey(),
   scenarioId: integer('scenario_id')
@@ -199,7 +198,7 @@ export const scenarioMoves = sqliteTable('ScenarioMove', {
     .references(() => items.itemNo),
   fromBinCode: text('from_bin_code'),
   toBinCode: text('to_bin_code'),
-  swappedItemNo: text('swapped_item_no'),
+  groupId: integer('group_id'),
 })
 
 // One row per uploaded file

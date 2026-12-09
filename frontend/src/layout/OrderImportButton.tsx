@@ -14,7 +14,11 @@ function formatDate(date: string): string {
   })
 }
 
-export function OrderImportButton() {
+interface Props {
+  onImported?: () => void
+}
+
+export function OrderImportButton({ onImported }: Props = {}) {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [loading, setLoading] = useState(false)
@@ -55,6 +59,7 @@ export function OrderImportButton() {
       setPickDates(dates)
       setSelectedDateIndex(dates.length > 0 ? dates.length - 1 : 0)
       setMessage(result.message)
+      onImported?.()
     } catch (error) {
       console.error('Excel upload error:', error)
 

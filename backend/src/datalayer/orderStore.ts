@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { desc, eq, isNotNull } from 'drizzle-orm'
 import { getDatabase } from './database.ts'
 import { orderLines, orders } from './schema.ts'
 
@@ -21,4 +21,14 @@ export function findOrderBinLines(orderId: number) {
     .where(eq(orderLines.orderId, orderId))
     .all()
     .flatMap(({ binCode, itemNo }) => (binCode ? [{ binCode, itemNo }] : []))
+}
+
+export function findOrderDays() {
+  return getDatabase()
+    .selectDistinct({ pickDate: orders.pickDate })
+    .from(orders)
+    .where(isNotNull(orders.pickDate))
+    .orderBy(desc(orders.pickDate))
+    .all()
+    .flatMap(({ pickDate }) => (pickDate ? [pickDate] : []))
 }

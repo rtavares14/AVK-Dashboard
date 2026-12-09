@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq, max } from 'drizzle-orm'
 import { getDatabase } from './database.ts'
 import { scenarios, scenarioMoves } from './schema.ts'
 
@@ -70,10 +70,10 @@ export function createScenarioRow(row: {
 export function copyMoves(fromScenarioId: number, toScenarioId: number) {
   const moves = getDatabase()
     .select({
+      groupId: scenarioMoves.groupId,
       itemNo: scenarioMoves.itemNo,
       fromBinCode: scenarioMoves.fromBinCode,
       toBinCode: scenarioMoves.toBinCode,
-      swappedItemNo: scenarioMoves.swappedItemNo,
     })
     .from(scenarioMoves)
     .where(eq(scenarioMoves.scenarioId, fromScenarioId))
@@ -90,10 +90,10 @@ export function copyMoves(fromScenarioId: number, toScenarioId: number) {
 export interface ScenarioMoveRow {
   id: number
   scenarioId: number
+  groupId: number
   itemNo: string
   fromBinCode: string
   toBinCode: string
-  swappedItemNo: string | null
 }
 
 export function listMoves(scenarioId: number): ScenarioMoveRow[] {
@@ -105,24 +105,33 @@ export function listMoves(scenarioId: number): ScenarioMoveRow[] {
     .all()
     .map((move) => ({
       ...move,
+      groupId: move.groupId ?? 0,
       fromBinCode: move.fromBinCode ?? '',
       toBinCode: move.toBinCode ?? '',
     }))
 }
 
-export function appendMove(move: {
-  scenarioId: number
-  itemNo: string
-  fromBinCode: string
-  toBinCode: string
-  swappedItemNo: string | null
-}) {
-  return getDatabase().insert(scenarioMoves).values(move).returning().get()
+export function appendMoves(
+  scenarioId: number,
+  moves: { itemNo: string; fromBinCode: string; toBinCode: string }[],
+) {
+  const groupId =
+    (getDatabase()
+      .select({ groupId: max(scenarioMoves.groupId) })
+      .from(scenarioMoves)
+      .where(eq(scenarioMoves.scenarioId, scenarioId))
+      .get()?.groupId ?? 0) + 1
+
+  return getDatabase()
+    .insert(scenarioMoves)
+    .values(moves.map((move) => ({ ...move, scenarioId, groupId })))
+    .returning()
+    .all()
 }
 
-export function removeLastMove(scenarioId: number) {
+export function removeLastGroup(scenarioId: number) {
   const last = getDatabase()
-    .select({ id: scenarioMoves.id })
+    .select({ groupId: scenarioMoves.groupId })
     .from(scenarioMoves)
     .where(eq(scenarioMoves.scenarioId, scenarioId))
     .orderBy(asc(scenarioMoves.id))
@@ -130,6 +139,15 @@ export function removeLastMove(scenarioId: number) {
     .at(-1)
   if (!last) return null
 
-  getDatabase().delete(scenarioMoves).where(eq(scenarioMoves.id, last.id)).run()
-  return last
+  const groupId = last.groupId ?? 0
+  getDatabase()
+    .delete(scenarioMoves)
+    .where(
+      and(
+        eq(scenarioMoves.scenarioId, scenarioId),
+        eq(scenarioMoves.groupId, groupId),
+      ),
+    )
+    .run()
+  return groupId
 }

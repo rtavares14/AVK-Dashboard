@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from './apiClient.ts'
+import type { BinTypes } from '../features/ProductTypeFilter.tsx'
 
 export interface ScenarioInfo {
   id: number
@@ -8,10 +9,11 @@ export interface ScenarioInfo {
 
 export interface ScenarioMove {
   id: number
+  groupId: number
   itemNo: string
   fromBinCode: string
   toBinCode: string
-  swappedItemNo: string | null
+  applied: boolean
 }
 
 export interface PlacementEntry {
@@ -30,6 +32,24 @@ export interface ScenarioDetail {
   moves: ScenarioMove[]
   placement: PlacementEntry[]
   changes: PlacementChange[]
+  types: BinTypes
+}
+
+export interface PickTimeTotals {
+  totalS: number
+  driveS: number
+  levelS: number
+  handlingS: number
+  dockS: number
+  lengthM: number
+}
+
+export interface ScenarioPickingTimes {
+  date: string
+  orderCount: number
+  changedOrderCount: number
+  scenario: PickTimeTotals
+  baseline: PickTimeTotals
 }
 
 export function getScenarios(): Promise<{ scenarios: ScenarioInfo[] }> {
@@ -50,18 +70,22 @@ export function getScenario(id: number): Promise<ScenarioDetail> {
   return apiGet(`/scenarios/${id}`)
 }
 
-export function moveItem(
+export function moveItems(
   scenarioId: number,
-  move: {
-    itemNo: string
-    fromBinCode: string
-    toBinCode: string
-    swappedItemNo?: string
-  },
+  moves: { itemNo: string; fromBinCode: string; toBinCode: string }[],
 ): Promise<ScenarioDetail> {
-  return apiPost(`/scenarios/${scenarioId}/moves`, move)
+  return apiPost(`/scenarios/${scenarioId}/moves`, { moves })
 }
 
 export function undoMove(scenarioId: number): Promise<ScenarioDetail> {
   return apiPost(`/scenarios/${scenarioId}/undo`, {})
+}
+
+export function getPickingTimes(
+  scenarioId: number,
+  date: string,
+): Promise<ScenarioPickingTimes> {
+  return apiGet(
+    `/scenarios/${scenarioId}/picking-times?date=${encodeURIComponent(date)}`,
+  )
 }

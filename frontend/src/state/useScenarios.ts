@@ -4,7 +4,7 @@ import {
   createScenario,
   getScenario,
   getScenarios,
-  moveItem,
+  moveItems,
   undoMove,
   type ScenarioDetail,
   type ScenarioInfo,
@@ -20,6 +20,8 @@ export interface SelectionTarget {
   swappedItemNo?: string
 }
 
+export type MoveMode = 'move' | 'swap'
+
 export function useScenarios(layoutReady: boolean) {
   const [savedScenarios, setSavedScenarios] = useState<ScenarioInfo[] | null>(
     null,
@@ -29,8 +31,10 @@ export function useScenarios(layoutReady: boolean) {
     id: number
     detail: ScenarioDetail
   } | null>(null)
-  const [source, setSource] = useState<SelectionSource | null>(null)
+  const [sources, setSources] = useState<SelectionSource[]>([])
   const [target, setTarget] = useState<SelectionTarget | null>(null)
+  const [pendingBin, setPendingBin] = useState<string | null>(null)
+  const [mode, setMode] = useState<MoveMode>('move')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -44,18 +48,62 @@ export function useScenarios(layoutReady: boolean) {
       : null
 
   const clearSelection = useCallback(() => {
-    setSource(null)
+    setSources([])
     setTarget(null)
+    setPendingBin(null)
   }, [])
 
   const clearTarget = useCallback(() => setTarget(null), [])
+
+  const clearPendingBin = useCallback(() => setPendingBin(null), [])
+
+  const cancelPendingBin = useCallback(() => {
+    setSources((current) =>
+      current.filter((source) => source.binCode !== pendingBin),
+    )
+    setPendingBin(null)
+  }, [pendingBin])
+
+  const pickSwapTarget = useCallback(
+    (binCode: string) => {
+      if (sources[0]?.binCode === binCode) {
+        setPendingBin(null)
+        return
+      }
+      const items =
+        detail?.placement.filter((entry) => entry.binCode === binCode) ?? []
+      if (items.length === 0) {
+        setPendingBin(null)
+        setTarget(null)
+      } else if (items.length === 1) {
+        setPendingBin(null)
+        setTarget({ binCode, swappedItemNo: items[0].itemNo })
+      } else {
+        setPendingBin(binCode)
+      }
+    },
+    [detail, sources],
+  )
+
+  function changeMode(next: MoveMode) {
+    if (next === mode) return
+    setMode(next)
+    if (next === 'move') {
+      setTarget((current) => (current ? { binCode: current.binCode } : null))
+      return
+    }
+    setSources((current) => current.slice(0, 1))
+    if (target) pickSwapTarget(target.binCode)
+  }
 
   const refreshList = useCallback(async () => {
     try {
       const { scenarios: list } = await getScenarios()
       setSavedScenarios(list)
+      return list
     } catch (listError) {
       setError(`Could not load the scenarios. ${errorText(listError)}`)
+      return null
     }
   }, [])
 
@@ -63,19 +111,31 @@ export function useScenarios(layoutReady: boolean) {
     if (layoutReady) void Promise.resolve().then(refreshList)
   }, [layoutReady, refreshList])
 
-  useEffect(() => {
-    if (!active) return
-    getScenario(active.id)
+  const loadDetail = useCallback((id: number) => {
+    getScenario(id)
       .then((loaded) => {
-        setDetailState({ id: active.id, detail: loaded })
+        setDetailState({ id, detail: loaded })
         setError(null)
       })
-      .catch((loadError) =>
+      .catch((loadError: unknown) =>
         setError(`Could not load the scenario. ${errorText(loadError)}`),
       )
-  }, [active])
+  }, [])
 
-  async function create(name: string, copyFrom?: number) {
+  const activeScenarioId = active?.id ?? null
+  useEffect(() => {
+    if (activeScenarioId !== null) loadDetail(activeScenarioId)
+  }, [activeScenarioId, loadDetail])
+
+  const refresh = useCallback(async () => {
+    const list = await refreshList()
+    const next =
+      list?.find((scenario) => scenario.id === activeId) ??
+      list?.find((scenario) => scenario.isBaseline)
+    if (next) loadDetail(next.id)
+  }, [activeId, refreshList, loadDetail])
+
+  async function create(name: string, copyFrom?: number): Promise<boolean> {
     setBusy(true)
     try {
       const created = await createScenario(name, copyFrom)
@@ -84,8 +144,10 @@ export function useScenarios(layoutReady: boolean) {
       setDetailState({ id: created.scenario.id, detail: created })
       clearSelection()
       setError(null)
+      return true
     } catch (createError) {
-      setError(errorText(createError))
+      setError(`Could not create the scenario. ${errorText(createError)}`)
+      return false
     } finally {
       setBusy(false)
     }
@@ -98,56 +160,145 @@ export function useScenarios(layoutReady: boolean) {
 
   function pickRow(entry: { itemNo: string; binCode: string }) {
     if (!detail || detail.scenario.isBaseline || busy) return
+    if (!(mode === 'move' && pendingBin === entry.binCode)) {
+      setPendingBin(null)
+    }
 
+    if (mode === 'move') {
+      setSources((current) =>
+        current.some(
+          (source) =>
+            source.itemNo === entry.itemNo && source.binCode === entry.binCode,
+        )
+          ? current.filter(
+              (source) =>
+                source.itemNo !== entry.itemNo ||
+                source.binCode !== entry.binCode,
+            )
+          : [...current, { itemNo: entry.itemNo, binCode: entry.binCode }],
+      )
+      return
+    }
+
+    const source = sources[0] ?? null
     if (!source) {
-      setSource({ itemNo: entry.itemNo, binCode: entry.binCode })
+      setSources([{ itemNo: entry.itemNo, binCode: entry.binCode }])
+      return
+    }
+    if (entry.itemNo === source.itemNo && entry.binCode === source.binCode) {
+      clearSelection()
       return
     }
     if (entry.binCode === source.binCode) return
-    if (!target) {
-      setTarget({ binCode: entry.binCode, swappedItemNo: entry.itemNo })
+    setTarget({ binCode: entry.binCode, swappedItemNo: entry.itemNo })
+  }
+
+  function pickTargetBin(binCode: string) {
+    if (!detail || detail.scenario.isBaseline || busy) return
+    if (sources.length === 0) return
+    setPendingBin(null)
+    if (mode === 'swap') {
+      pickSwapTarget(binCode)
       return
     }
-    if (target.binCode === entry.binCode) {
-      setTarget({ binCode: entry.binCode, swappedItemNo: entry.itemNo })
-    }
+    setTarget({ binCode })
+  }
+
+  function pickAllPendingBin() {
+    if (!detail || detail.scenario.isBaseline || busy) return
+    if (!pendingBin || mode !== 'move') return
+    const items = detail.placement.filter(
+      (entry) => entry.binCode === pendingBin,
+    )
+    const allChosen = items.every((entry) =>
+      sources.some(
+        (source) =>
+          source.itemNo === entry.itemNo && source.binCode === entry.binCode,
+      ),
+    )
+    setSources((current) => [
+      ...current.filter((source) => source.binCode !== pendingBin),
+      ...(allChosen
+        ? []
+        : items.map((entry) => ({
+            itemNo: entry.itemNo,
+            binCode: entry.binCode,
+          }))),
+    ])
   }
 
   function clickBin(binCode: string) {
     if (!detail || detail.scenario.isBaseline || busy) return
 
-    if (!source) {
-      const item = detail.placement.find((entry) => entry.binCode === binCode)
-      if (item) setSource({ itemNo: item.itemNo, binCode })
+    const items = detail.placement.filter((entry) => entry.binCode === binCode)
+
+    if (sources.length === 0) {
+      setPendingBin(null)
+      if (items.length === 1) {
+        setSources([{ itemNo: items[0].itemNo, binCode }])
+      } else if (items.length > 1) {
+        setPendingBin(binCode)
+      }
       return
     }
-    if (source.binCode === binCode) {
+    if (
+      mode === 'move' &&
+      sources.some((source) => source.binCode === binCode)
+    ) {
+      setSources((current) =>
+        current.filter((source) => source.binCode !== binCode),
+      )
+      return
+    }
+    if (mode === 'swap' && sources[0].binCode === binCode) {
       clearSelection()
       return
     }
-    if (!target) {
-      setTarget({ binCode })
+    if (target?.binCode === binCode) {
+      setTarget(null)
       return
     }
-    if (target.binCode === binCode) setTarget(null)
+    setPendingBin(null)
+    if (mode === 'swap') {
+      pickSwapTarget(binCode)
+    } else {
+      setTarget({ binCode })
+    }
   }
 
   async function confirmMove() {
     if (!detail || detail.scenario.isBaseline || busy) return
-    if (!source || !target || target.binCode === source.binCode) return
+    if (!target || sources.length === 0) return
 
-    setBusy(true)
-    try {
-      const swappedItemNo =
-        target.swappedItemNo ??
-        detail.placement.find((entry) => entry.binCode === target.binCode)
-          ?.itemNo
-      const moved = await moveItem(detail.scenario.id, {
+    let moves: { itemNo: string; fromBinCode: string; toBinCode: string }[]
+    if (mode === 'swap') {
+      const source = sources[0]
+      if (!target.swappedItemNo || sources.length !== 1) return
+      if (source.binCode === target.binCode) return
+      moves = [
+        {
+          itemNo: source.itemNo,
+          fromBinCode: source.binCode,
+          toBinCode: target.binCode,
+        },
+        {
+          itemNo: target.swappedItemNo,
+          fromBinCode: target.binCode,
+          toBinCode: source.binCode,
+        },
+      ]
+    } else {
+      if (sources.some((source) => source.binCode === target.binCode)) return
+      moves = sources.map((source) => ({
         itemNo: source.itemNo,
         fromBinCode: source.binCode,
         toBinCode: target.binCode,
-        ...(swappedItemNo === undefined ? {} : { swappedItemNo }),
-      })
+      }))
+    }
+
+    setBusy(true)
+    try {
+      const moved = await moveItems(detail.scenario.id, moves)
       setDetailState({ id: detail.scenario.id, detail: moved })
       clearSelection()
       setError(null)
@@ -176,17 +327,25 @@ export function useScenarios(layoutReady: boolean) {
     scenarios,
     active,
     detail,
-    source,
+    sources,
     target,
+    pendingBin,
+    mode,
     error,
     busy,
     create,
     select,
     pickRow,
+    pickTargetBin,
+    pickAllPendingBin,
     clickBin,
     confirmMove,
     clearSelection,
     clearTarget,
+    clearPendingBin,
+    cancelPendingBin,
+    changeMode,
     undo,
+    refresh,
   }
 }
