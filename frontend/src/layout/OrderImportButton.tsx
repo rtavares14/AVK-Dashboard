@@ -4,6 +4,7 @@ import { importOrders } from '../services/orderImportService.ts'
 
 interface OrderImportButtonProps {
   onImportComplete?: () => void | Promise<void>
+  disabled?: boolean
 }
 
 const BUTTON =
@@ -11,6 +12,7 @@ const BUTTON =
 
 export function OrderImportButton({
   onImportComplete,
+  disabled = false,
 }: OrderImportButtonProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -68,11 +70,15 @@ export function OrderImportButton({
 
       <button
         type="button"
-        disabled={loading}
+        disabled={loading || disabled}
         onClick={() => fileInputRef.current?.click()}
-        className={`${BUTTON} bg-blue-900 text-white hover:bg-blue-800`}
+        className={`${BUTTON} ${
+          loading || disabled
+            ? 'cursor-not-allowed bg-slate-400 text-white'
+            : 'bg-blue-900 text-white hover:bg-blue-800'
+        }`}
       >
-        {loading ? 'Importing picks from the database' : 'Import picks'}
+        {loading ? 'Importing picks...' : 'Import picks'}
       </button>
 
       {message && <output className="text-sm text-slate-600">{message}</output>}

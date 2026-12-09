@@ -189,12 +189,18 @@ function importOrderRows(
 
       const description = toSafeString(descriptionValue) || null
       const existing = itemMap.get(itemNo)
-      const valueClass = toSafeString(valueClassValue)
+      const valueClass = toSafeString(valueClassValue) || null
 
       if (!existing) {
         itemMap.set(itemNo, { itemNo, description, valueClass })
-      } else if (!existing.description && description) {
-        existing.description = description
+      } else {
+        if (!existing.description && description) {
+          existing.description = description
+        }
+
+        if (!existing.valueClass && valueClass) {
+          existing.valueClass = valueClass
+        }
       }
     }
 
