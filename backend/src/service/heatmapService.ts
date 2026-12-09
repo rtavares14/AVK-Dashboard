@@ -9,10 +9,6 @@ const CELL_SIZE_M = 1.25
 // How many cells away from a route its traffic still shows
 const SPREAD_CELLS = 2
 
-// Passes per day from which a cell is medium or high traffic, used while the
-// settings have no thresholds
-const DEFAULT_LEVELS: TrafficLevels = { mediumFrom: 10, highFrom: 25 }
-
 export type TrafficLevel = 'low' | 'medium' | 'high'
 
 export interface TrafficLevels {
@@ -80,12 +76,11 @@ export function heatmapCells(
   }))
 }
 
+// Passes per day from which a cell is medium or high traffic, as set on the
+// settings page
 function trafficLevels(): TrafficLevels {
-  const settings = findSettings()
-  return {
-    mediumFrom: settings.heatmapMediumFrom ?? DEFAULT_LEVELS.mediumFrom,
-    highFrom: settings.heatmapHighFrom ?? DEFAULT_LEVELS.highFrom,
-  }
+  const { heatmapMediumFrom, heatmapHighFrom } = findSettings()
+  return { mediumFrom: heatmapMediumFrom, highFrom: heatmapHighFrom }
 }
 
 function trafficLevel(

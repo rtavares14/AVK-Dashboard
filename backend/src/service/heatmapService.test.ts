@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { openDatabase, runMigrations } from '../datalayer/database.ts'
 import { items, orderLines, orders, settings } from '../datalayer/schema.ts'
+import { resetSettings } from '../datalayer/settingsStore.ts'
 import type { WarehouseLayout } from '../model/warehouseLayout.ts'
 import type { Point } from './aisleGraph.ts'
 import { getDayHeatmap, heatmapCells } from './heatmapService.ts'
@@ -84,7 +85,7 @@ test('is empty without paths', () => {
 describe('getDayHeatmap', () => {
   const database = openDatabase(':memory:')
 
-  function setLevels(mediumFrom: number | null, highFrom: number | null) {
+  function setLevels(mediumFrom: number, highFrom: number) {
     database
       .update(settings)
       .set({ heatmapMediumFrom: mediumFrom, heatmapHighFrom: highFrom })
@@ -160,11 +161,9 @@ describe('getDayHeatmap', () => {
     expect(heatmap.cells).toEqual([])
   })
 
-  test('takes the thresholds from the settings, if they are set', () => {
-    expect(getDayHeatmap().levels).toEqual({ mediumFrom: 10, highFrom: 25 })
-
+  test('takes the thresholds from the settings', () => {
     setLevels(3, 6)
     expect(getDayHeatmap().levels).toEqual({ mediumFrom: 3, highFrom: 6 })
-    setLevels(null, null)
+    resetSettings()
   })
 })
