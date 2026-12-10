@@ -3,7 +3,7 @@ import { findOrderProductsOnDate } from '../datalayer/orderStore.ts'
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
-import { estimateOrderTimes } from '../service/orderTimeService.ts'
+import { planOrderRoute } from '../service/pickRouteService.ts'
 
 export function getOrders(req: Request, res: Response) {
   const date = req.query.date
@@ -49,12 +49,18 @@ export function getOrderTimes(req: Request, res: Response) {
   }
 
   try {
-    const times = estimateOrderTimes(orderId)
+    const route = planOrderRoute(orderId)
 
     return res.json({
       success: true,
       message: 'Order times estimated successfully.',
-      data: times,
+      data: {
+        orderId,
+        driveTimeS: route.pickTime.driveS,
+        pickingTimeS: route.pickTime.levelS + route.pickTime.handlingS,
+        returnTimeS: route.pickTime.dockS,
+        totalTimeS: route.pickTime.totalS,
+      },
     })
   } catch (error) {
     console.error('Order time estimation error:', error)
