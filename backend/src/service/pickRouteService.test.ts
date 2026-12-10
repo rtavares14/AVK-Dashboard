@@ -130,6 +130,7 @@ test('estimates the pick time from the default settings', () => {
 
   // 42.2 m at 0.93 m/s
   expect(pickTime.driveS).toBeCloseTo(42.2 / 0.93)
+  expect(pickTime.returnDriveS).toBeCloseTo(9.55 / 0.93)
   // Only A-01-1-2 is above the ground level: 6 s for level 2
   expect(pickTime.levelS).toBe(6)
   // 15 s per item per bin: A-01-1-2 has items 1001 (on two lines, so once)
@@ -180,6 +181,7 @@ test('an order without known bins has no route', () => {
     pickTime: {
       binCount: 0,
       driveS: 0,
+      returnDriveS: 0,
       levelS: 0,
       handlingS: 0,
       dockS: 0,
