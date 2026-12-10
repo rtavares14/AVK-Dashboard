@@ -1,22 +1,13 @@
 import type { Request, Response } from 'express'
-import {
-  findOrderDays,
-  findOrderProductsOnDate,
-} from '../datalayer/orderStore.ts'
+import { findOrderProductsOnDate } from '../datalayer/orderStore.ts'
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
-import { estimateOrderTimes } from '../service/orderTimeService.ts'
-import { relocationsFor, ScenarioError } from '../service/scenarioService.ts'
-
-function planRoutes(date: string, scenario: unknown) {
-  return scenario === undefined
-    ? planDayRoutes(date)
-    : planDayRoutes(date, relocationsFor(Number(scenario)))
-}
+import { planOrderRoute } from '../service/pickRouteService.ts'
 
 export function getOrders(req: Request, res: Response) {
-  const { date, scenario } = req.query
+  const date = req.query.date
+
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     res.status(400).json({
       message: 'Give the day as ?date=YYYY-MM-DD.',
@@ -24,14 +15,7 @@ export function getOrders(req: Request, res: Response) {
     return
   }
 
-  let routePlan
-  try {
-    routePlan = planRoutes(date, scenario)
-  } catch (error) {
-    if (!(error instanceof ScenarioError)) throw error
-    res.status(error.status).json({ message: error.message })
-    return
-  }
+  const routePlan = planDayRoutes(date)
   const productLines = findOrderProductsOnDate(date)
 
   // Group product lines by their parent order.
@@ -65,25 +49,20 @@ export function getOrderTimes(req: Request, res: Response) {
   }
 
   try {
-    const { scenario } = req.query
-    const times = estimateOrderTimes(
-      orderId,
-      scenario === undefined ? undefined : relocationsFor(Number(scenario)),
-    )
+    const route = planOrderRoute(orderId)
 
     return res.json({
       success: true,
       message: 'Order times estimated successfully.',
-      data: times,
+      data: {
+        orderId,
+        driveTimeS: route.pickTime.driveS,
+        pickingTimeS: route.pickTime.levelS + route.pickTime.handlingS,
+        returnTimeS: route.pickTime.dockS,
+        totalTimeS: route.pickTime.totalS,
+      },
     })
   } catch (error) {
-    if (error instanceof ScenarioError) {
-      return res.status(error.status).json({
-        success: false,
-        message: error.message,
-      })
-    }
-
     console.error('Order time estimation error:', error)
 
     return res.status(500).json({
@@ -140,8 +119,4 @@ export async function uploadOrders(req: Request, res: Response) {
       issues: [],
     })
   }
-}
-
-export function getOrderDays(_req: Request, res: Response) {
-  res.json({ days: findOrderDays() })
 }
