@@ -25,6 +25,7 @@ interface PickTime {
   // Bins visited; bins the layout does not have are not counted
   binCount: number
   driveS: number
+  returnDriveS: number
   levelS: number
   handlingS: number
   dockS: number
@@ -62,6 +63,14 @@ function stopPoint(binCentre: Point, aisles: Segment[]): Point {
   )
 }
 
+function pathLength(path: Point[]): number {
+  let lengthM = 0
+  for (let index = 1; index < path.length; index++) {
+    lengthM += distance(path[index - 1], path[index])
+  }
+  return lengthM
+}
+
 export type Relocations = ReadonlyMap<string, string>
 
 export function relocationKey(itemNo: string, binCode: string) {
@@ -73,7 +82,7 @@ const NO_RELOCATIONS: Relocations = new Map()
 // What every order of a day shares, so a day loads the layout once
 type PlanContext = ReturnType<typeof loadPlanContext>
 
-function loadPlanContext(relocations: Relocations = NO_RELOCATIONS) {
+export function loadPlanContext(relocations: Relocations = NO_RELOCATIONS) {
   const layout = findCurrentLayout()
   if (!layout) throw new Error('No layout has been imported yet.')
 
@@ -156,6 +165,7 @@ export function planOrderRoute(
     const pickTime = {
       binCount: 0,
       driveS: 0,
+      returnDriveS: 0,
       levelS: 0,
       handlingS: 0,
       dockS: 0,
@@ -175,26 +185,23 @@ export function planOrderRoute(
     ...sequence.map((stop) => stop.point),
     dockOnAisle,
   ]
-  const path = [dock, dockOnAisle]
-  for (let index = 1; index < waypoints.length; index++) {
-    path.push(
-      ...shortestPath(graph, waypoints[index - 1], waypoints[index]).slice(1),
-    )
-  }
-  path.push(dock)
+  const legs = waypoints
+    .slice(1)
+    .map((point, index) => shortestPath(graph, waypoints[index], point))
+  const path = [dock, dockOnAisle, ...legs.flatMap((leg) => leg.slice(1)), dock]
 
-  let lengthM = 0
-  for (let index = 1; index < path.length; index++) {
-    lengthM += distance(path[index - 1], path[index])
-  }
+  const lengthM = pathLength(path)
+  const returnLengthM = pathLength([...legs.at(-1)!, dock])
 
   // The dock counts once per order
   const driveS = lengthM / settings.forkliftSpeedMS
+  const returnDriveS = returnLengthM / settings.forkliftSpeedMS
   const handlingS = stops.reduce((sum, stop) => sum + stop.handlingS, 0)
   const dockS = settings.dockTimeS
   const pickTime = {
     binCount: stops.length,
     driveS,
+    returnDriveS,
     levelS,
     handlingS,
     dockS,

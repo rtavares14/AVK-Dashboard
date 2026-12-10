@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiGet } from '../services/apiClient.ts'
 import { OrderImportButton } from './OrderImportButton.tsx'
+import type { ScenarioDetail } from '../services/scenarioService.ts'
 import { PRODUCT_TYPES } from '../features/ProductTypeFilter.tsx'
 import {
   type ProductColours,
@@ -207,9 +208,16 @@ function formatDate(date: string): string {
   })
 }
 
-async function loadOrdersFromApi(date: string): Promise<OrdersResponse> {
+function scenarioQuery(scenarioId: number | null, separator: '?' | '&') {
+  return scenarioId === null ? '' : `${separator}scenario=${scenarioId}`
+}
+
+async function loadOrdersFromApi(
+  date: string,
+  scenarioId: number | null,
+): Promise<OrdersResponse> {
   const result: unknown = await apiGet<unknown>(
-    `/orders?date=${encodeURIComponent(date)}`,
+    `/orders?date=${encodeURIComponent(date)}${scenarioQuery(scenarioId, '&')}`,
   )
 
   if (!isOrdersResponse(result)) {
@@ -219,8 +227,13 @@ async function loadOrdersFromApi(date: string): Promise<OrdersResponse> {
   return result
 }
 
-async function loadOrderTimes(orderId: number): Promise<OrderTimes> {
-  const result: unknown = await apiGet<unknown>(`/orders/${orderId}/times`)
+async function loadOrderTimes(
+  orderId: number,
+  scenarioId: number | null,
+): Promise<OrderTimes> {
+  const result: unknown = await apiGet<unknown>(
+    `/orders/${orderId}/times${scenarioQuery(scenarioId, '?')}`,
+  )
 
   if (!isOrderTimesResponse(result)) {
     throw new Error('The backend returned an invalid order times response.')
@@ -276,54 +289,68 @@ export function OrdersPanel({
   onSelectDate,
   selectedOrderId,
   onSelectOrder,
+  onImportComplete,
+  scenario,
 }: {
   selectedDate: string
   onSelectDate: (date: string) => void
   selectedOrderId: number | null
   onSelectOrder: (order: PlannedOrder) => void
+  onImportComplete?: () => void
+  scenario: ScenarioDetail | null
 }) {
   const colours = useProductColours()
 
   const [orders, setOrders] = useState<PlannedOrder[]>([])
   const [loadingOrders, setLoadingOrders] = useState(true)
+  const [loadedDate, setLoadedDate] = useState<string | null>(null)
   const [message, setMessage] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [orderTimes, setOrderTimes] = useState<Record<number, OrderTimes>>({})
 
-  const fetchOrders = useCallback(async (date: string) => {
-    const result = await loadOrdersFromApi(date)
+  const fetchOrders = useCallback(
+    async (date: string, isCurrent: () => boolean) => {
+      const scenarioId =
+        scenario && !scenario.scenario.isBaseline ? scenario.scenario.id : null
+      const result = await loadOrdersFromApi(date, scenarioId)
+      if (!isCurrent()) return
 
-    setOrders(result.orders)
-    setOrderTimes({})
+      setOrders(result.orders)
+      setLoadedDate(date)
 
-    const times = await Promise.all(
-      result.orders.map(async (order) => {
-        try {
-          const orderTime = await loadOrderTimes(order.orderId)
+      const times = await Promise.all(
+        result.orders.map(async (order) => {
+          try {
+            const orderTime = await loadOrderTimes(order.orderId, scenarioId)
 
-          return {
-            orderId: order.orderId,
-            times: orderTime,
+            return {
+              orderId: order.orderId,
+              times: orderTime,
+            }
+          } catch (error) {
+            console.error(
+              `Failed to load times for order ${order.orderId}:`,
+              error,
+            )
+
+            return null
           }
-        } catch (error) {
-          console.error(
-            `Failed to load times for order ${order.orderId}:`,
-            error,
-          )
+        }),
+      )
+      if (!isCurrent()) return
 
-          return null
-        }
-      }),
-    )
-
-    setOrderTimes(
-      Object.fromEntries(
-        times
-          .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
-          .map(({ orderId, times: orderTime }) => [orderId, orderTime]),
-      ),
-    )
-  }, [])
+      setOrderTimes(
+        Object.fromEntries(
+          times
+            .filter(
+              (entry): entry is NonNullable<typeof entry> => entry !== null,
+            )
+            .map(({ orderId, times: orderTime }) => [orderId, orderTime]),
+        ),
+      )
+    },
+    [scenario],
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -333,11 +360,12 @@ export function OrdersPanel({
       setMessage('')
 
       try {
-        await fetchOrders(selectedDate)
+        await fetchOrders(selectedDate, () => !cancelled)
       } catch (error) {
         if (!cancelled) {
           setOrders([])
           setOrderTimes({})
+          setLoadedDate(null)
           setMessage(
             error instanceof Error
               ? error.message
@@ -396,11 +424,12 @@ export function OrdersPanel({
   }
 
   const handleImportComplete = async () => {
+    onImportComplete?.()
     setMessage('')
     setLoadingOrders(true)
 
     try {
-      await fetchOrders(selectedDate)
+      await fetchOrders(selectedDate, () => true)
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : 'Failed to retrieve orders.',
@@ -469,7 +498,7 @@ export function OrdersPanel({
       )}
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-        {loadingOrders ? (
+        {loadingOrders && loadedDate !== selectedDate ? (
           <p className="text-sm text-slate-500">Loading orders...</p>
         ) : filteredOrders.length > 0 ? (
           filteredOrders.map((order) => (

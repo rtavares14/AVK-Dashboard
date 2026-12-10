@@ -684,6 +684,22 @@ test('plans the orders of a day with the placement of a scenario', async () => {
   ])
   expect((await day('&scenario=9999')).status).toBe(404)
 
+  const planned = (await day(`&scenario=${plan.scenario.id}`)).body.orders[0]
+  const times = async (query: string) => {
+    const response = await fetch(
+      `${ordersUrl}/${planned.orderId}/times${query}`,
+    )
+    return { status: response.status, body: await response.json() }
+  }
+  const current = (await times('')).body.data
+  const moved = (await times(`?scenario=${plan.scenario.id}`)).body.data
+  expect(moved.totalTimeS).toBeCloseTo(planned.pickTime.totalS)
+  expect(moved.totalTimeS).not.toBeCloseTo(current.totalTimeS)
+  expect(moved.driveTimeS + moved.pickingTimeS + moved.returnTimeS).toBeCloseTo(
+    moved.totalTimeS,
+  )
+  expect((await times('?scenario=9999')).status).toBe(404)
+
   const days = await (await fetch(`${ordersUrl}/days`)).json()
   expect(days).toEqual({ days: [ORDER_DATE] })
 })

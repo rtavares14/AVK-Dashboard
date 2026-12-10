@@ -50,10 +50,10 @@ export function DashboardLayout() {
   // The day of the orders list and the heat map
   const [selectedDate, setSelectedDate] = useState(getTodayDate)
 
-  const [selectedOrder, setSelectedOrder] = useState<PlannedOrder | null>(null)
-
   const scenarios = useScenarios(layout != null)
   const pickingTimes = usePickingTimes(scenarios.detail)
+  const [selectedOrder, setSelectedOrder] = useState<PlannedOrder | null>(null)
+
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
     refreshImportedData()
@@ -205,13 +205,15 @@ export function DashboardLayout() {
             <Panel
               title="Orders"
               description="View warehouse orders and their products."
-              className="min-h-0"
+              className="max-h-[36rem] shrink-0"
             >
               <OrdersPanel
                 selectedDate={selectedDate}
                 onSelectDate={setSelectedDate}
                 selectedOrderId={selectedOrder?.orderId ?? null}
                 onSelectOrder={handleSelectOrder}
+                onImportComplete={pickingTimes.reloadDays}
+                scenario={scenarios.detail}
               />
             </Panel>
             <Panel

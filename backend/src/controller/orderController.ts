@@ -1,14 +1,22 @@
 import type { Request, Response } from 'express'
-import { findOrderDays, findOrderProductsOnDate } from '../datalayer/orderStore.ts'
+import {
+  findOrderDays,
+  findOrderProductsOnDate,
+} from '../datalayer/orderStore.ts'
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
 import { estimateOrderTimes } from '../service/orderTimeService.ts'
 import { relocationsFor, ScenarioError } from '../service/scenarioService.ts'
 
+function planRoutes(date: string, scenario: unknown) {
+  return scenario === undefined
+    ? planDayRoutes(date)
+    : planDayRoutes(date, relocationsFor(Number(scenario)))
+}
+
 export function getOrders(req: Request, res: Response) {
   const { date, scenario } = req.query
-
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     res.status(400).json({
       message: 'Give the day as ?date=YYYY-MM-DD.',
@@ -18,10 +26,7 @@ export function getOrders(req: Request, res: Response) {
 
   let routePlan
   try {
-    routePlan = planDayRoutes(
-      date,
-      scenario === undefined ? undefined : relocationsFor(Number(scenario)),
-    )
+    routePlan = planRoutes(date, scenario)
   } catch (error) {
     if (!(error instanceof ScenarioError)) throw error
     res.status(error.status).json({ message: error.message })
@@ -60,7 +65,11 @@ export function getOrderTimes(req: Request, res: Response) {
   }
 
   try {
-    const times = estimateOrderTimes(orderId)
+    const { scenario } = req.query
+    const times = estimateOrderTimes(
+      orderId,
+      scenario === undefined ? undefined : relocationsFor(Number(scenario)),
+    )
 
     return res.json({
       success: true,
@@ -68,6 +77,13 @@ export function getOrderTimes(req: Request, res: Response) {
       data: times,
     })
   } catch (error) {
+    if (error instanceof ScenarioError) {
+      return res.status(error.status).json({
+        success: false,
+        message: error.message,
+      })
+    }
+
     console.error('Order time estimation error:', error)
 
     return res.status(500).json({
