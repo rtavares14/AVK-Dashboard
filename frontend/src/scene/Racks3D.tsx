@@ -17,63 +17,143 @@ interface Props {
   boxes: Box[]
   /** Colour per location ID. Defaults to neutral. */
   colorOf?: (id: string) => ColorRepresentation
+  /** IDs that should remain solid while an order is selected. */
+  pickedIds?: Set<string> | null
   onHover: (box: Box | null, event?: ThreeEvent<PointerEvent>) => void
   onSelect: (box: Box) => void
 }
 
-// All boxes of one detail level as a single instanced mesh plus one merged outline, so ~2k locations stay at 2 draw calls.
 export function Racks3D({
   boxes,
   colorOf = neutral,
+  pickedIds = null,
   onHover,
   onSelect,
 }: Props) {
-  const ref = useRef<InstancedMesh>(null)
-  const outline = useMemo(() => outlineGeometry(boxes), [boxes])
-  useEffect(() => () => outline.dispose(), [outline])
+  const pickedRef = useRef<InstancedMesh>(null)
+  const otherRef = useRef<InstancedMesh>(null)
+  const hasPickedIds = Boolean(pickedIds?.size)
 
+  // Define the picked boxes for determining which bins are selected.
+  const pickedBoxes = useMemo(
+    () => (hasPickedIds ? boxes.filter((box) => pickedIds!.has(box.id)) : []),
+    [boxes, pickedIds, hasPickedIds],
+  )
+
+  // Define the non-picked boxes that are not in the order.
+  const otherBoxes = useMemo(
+    () =>
+      hasPickedIds ? boxes.filter((box) => !pickedIds!.has(box.id)) : boxes,
+    [boxes, pickedIds, hasPickedIds],
+  )
+
+  const pickedOutline = useMemo(
+    () => outlineGeometry(pickedBoxes),
+    [pickedBoxes],
+  )
+
+  const otherOutline = useMemo(() => outlineGeometry(otherBoxes), [otherBoxes])
+
+  useEffect(() => {
+    return () => {
+      pickedOutline.dispose()
+      otherOutline.dispose()
+    }
+  }, [pickedOutline, otherOutline])
+
+  // Use the layout effect to showcase bins depending on if they are selected within the order or not.
   useLayoutEffect(() => {
-    const mesh = ref.current
-    if (!mesh) return
-    const matrix = new Matrix4()
-    const color = new Color()
-    boxes.forEach((box, i) => {
-      mesh.setMatrixAt(
-        i,
-        matrix.makeScale(...box.size).setPosition(...box.position),
-      )
-      mesh.setColorAt(i, color.set(colorOf(box.id)))
-    })
-    mesh.instanceMatrix.needsUpdate = true
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-    mesh.computeBoundingSphere()
-  }, [boxes, colorOf])
+    updateInstances(pickedRef.current, pickedBoxes, colorOf)
+    updateInstances(otherRef.current, otherBoxes, colorOf)
+  }, [pickedBoxes, otherBoxes, colorOf])
+
+  const handlePointerMove = (e: ThreeEvent<PointerEvent>, group: Box[]) => {
+    e.stopPropagation()
+    onHover(e.instanceId === undefined ? null : group[e.instanceId], e)
+  }
+
+  const handleClick = (e: ThreeEvent<MouseEvent>, group: Box[]) => {
+    e.stopPropagation()
+
+    // A drag to pan or rotate also ends in a click.
+    if (e.delta > 4 || e.instanceId === undefined) return
+
+    onSelect(group[e.instanceId])
+  }
 
   return (
     <>
-      <instancedMesh
-        ref={ref}
-        args={[undefined, undefined, boxes.length]}
-        onPointerMove={(e) => {
-          e.stopPropagation()
-          onHover(e.instanceId === undefined ? null : boxes[e.instanceId], e)
-        }}
-        onPointerOut={() => onHover(null)}
-        onClick={(e) => {
-          e.stopPropagation()
-          // A drag to pan or rotate also ends in a click; only a still click selects.
-          if (e.delta > 4 || e.instanceId === undefined) return
-          onSelect(boxes[e.instanceId])
-        }}
-      >
-        <boxGeometry />
-        <meshLambertMaterial />
-      </instancedMesh>
-      <lineSegments geometry={outline}>
-        <lineBasicMaterial color="#0d1430" transparent opacity={0.3} />
-      </lineSegments>
+      {pickedBoxes.length > 0 && (
+        <>
+          <instancedMesh
+            ref={pickedRef}
+            args={[undefined, undefined, pickedBoxes.length]}
+            onPointerMove={(e) => handlePointerMove(e, pickedBoxes)}
+            onPointerOut={() => onHover(null)}
+            onClick={(e) => handleClick(e, pickedBoxes)}
+          >
+            <boxGeometry />
+            <meshLambertMaterial />
+          </instancedMesh>
+
+          <lineSegments geometry={pickedOutline}>
+            <lineBasicMaterial color="#0d1430" transparent opacity={0.3} />
+          </lineSegments>
+        </>
+      )}
+
+      {otherBoxes.length > 0 && (
+        <>
+          <instancedMesh
+            ref={otherRef}
+            args={[undefined, undefined, otherBoxes.length]}
+            onPointerMove={(e) => handlePointerMove(e, otherBoxes)}
+            onPointerOut={() => onHover(null)}
+            onClick={(e) => handleClick(e, otherBoxes)}
+          >
+            <boxGeometry />
+            {hasPickedIds ? (
+              <meshLambertMaterial
+                transparent
+                opacity={0}
+                colorWrite={false}
+                depthWrite={false}
+              />
+            ) : (
+              <meshLambertMaterial />
+            )}
+          </instancedMesh>
+
+          <lineSegments geometry={otherOutline}>
+            <lineBasicMaterial color="#475569" transparent opacity={0.45} />
+          </lineSegments>
+        </>
+      )}
     </>
   )
+}
+
+function updateInstances(
+  mesh: InstancedMesh | null,
+  boxes: Box[],
+  colorOf: (id: string) => ColorRepresentation,
+) {
+  if (!mesh) return
+
+  const matrix = new Matrix4()
+  const color = new Color()
+
+  boxes.forEach((box, i) => {
+    mesh.setMatrixAt(
+      i,
+      matrix.makeScale(...box.size).setPosition(...box.position),
+    )
+    mesh.setColorAt(i, color.set(colorOf(box.id)))
+  })
+
+  mesh.instanceMatrix.needsUpdate = true
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  mesh.computeBoundingSphere()
 }
 
 const CORNER_EDGES = [
@@ -82,6 +162,7 @@ const CORNER_EDGES = [
 
 function outlineGeometry(boxes: Box[]) {
   const points: number[] = []
+
   for (const {
     position: [x, y, z],
     size: [w, h, d],
@@ -94,7 +175,9 @@ function outlineGeometry(boxes: Box[]) {
       )
     }
   }
+
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
+
   return geometry
 }
