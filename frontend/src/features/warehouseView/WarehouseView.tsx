@@ -9,20 +9,26 @@ import {
   type BinTypes,
   type ProductTypeId,
 } from '../ProductTypeFilter.tsx'
+import { HeatmapView } from '../heatmap/HeatmapView.tsx'
+import type { View } from './ViewSwitch.tsx'
 
 // undefined means the layout is still loading
 export function WarehouseView({
+  view,
   layout,
   binTypes,
   productType,
   mapLayers,
   levelLimit,
+  date,
 }: {
+  view: View
   layout: LayoutFile | null | undefined
   binTypes: BinTypes | null
   productType: ProductTypeId | null
   mapLayers: MapLayersState
   levelLimit: number | null
+  date: string
 }) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
@@ -35,6 +41,15 @@ export function WarehouseView({
     [binTypes, productType, colours],
   )
 
+  if (warehouse && view === 'heatmap')
+    return (
+      <HeatmapView
+        key={date}
+        warehouse={warehouse}
+        mapLayers={mapLayers}
+        date={date}
+      />
+    )
   if (warehouse)
     return (
       <WarehouseScene
