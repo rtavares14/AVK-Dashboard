@@ -6,6 +6,7 @@ import { Panel } from './Panel.tsx'
 import { OrdersPanel, type PlannedOrder } from './OrdersPanel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
+import { ViewSwitch, type View } from '../features/warehouseView/ViewSwitch.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
 import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
@@ -24,6 +25,8 @@ import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
+
+  const [view, setView] = useState<View>('3d')
 
   const [productType, setProductType] = useState<ProductTypeId | null>(null)
 
@@ -142,10 +145,12 @@ export function DashboardLayout() {
           <Panel
             title="Warehouse view"
             description="Racks, levels and pallet locations."
+            actions={layout && <ViewSwitch value={view} onChange={setView} />}
             className="h-[70vh] lg:h-auto"
           >
             <div className="mt-4 min-h-0 flex-1">
               <WarehouseView
+                view={view}
                 layout={layout}
                 binTypes={binTypes}
                 productType={productType}
