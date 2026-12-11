@@ -46,11 +46,11 @@ export function WarehouseView({
 
   if (warehouse && view === 'heatmap')
     return (
-        <HeatmapView
-            key={date}
-            warehouse={warehouse}
-            mapLayers={mapLayers}
-            date={date}
+      <HeatmapView
+        key={date}
+        warehouse={warehouse}
+        mapLayers={mapLayers}
+        date={date}
       />
     )
   if (warehouse)
