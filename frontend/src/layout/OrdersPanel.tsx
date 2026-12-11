@@ -327,25 +327,25 @@ function OrderTimeBar({ times }: { times: OrderTimes }) {
 }
 
 export function OrdersPanel({
-  selectedDate,
-  onSelectDate,
-  selectedOrderId,
-  selectedPickIndices,
-  onSelectPickIndices,
-  onSelectOrder,
-  onImportComplete,
-  onOrderCountChange,
-  scenario,
+                                selectedDate,
+                                onSelectDate,
+                                selectedOrderId,
+                                selectedPickIndices,
+                                onSelectPickIndices,
+                                onSelectOrder,
+                                onImportComplete,
+                                onOrderCountChange,
+                                scenario,
 }: {
-  selectedDate: string
-  onSelectDate: (date: string) => void
-  selectedOrderId: number | null
-  selectedPickIndices: number[]
-  onSelectPickIndices: (indices: number[]) => void
-  onSelectOrder: (order: PlannedOrder) => void
-  onImportComplete?: () => void
-  onOrderCountChange?: (count: number) => void
-  scenario: ScenarioDetail | null
+    selectedDate: string
+    onSelectDate: (date: string) => void
+    selectedOrderId: number | null
+    selectedPickIndices: number[]
+    onSelectPickIndices: (indices: number[]) => void
+    onSelectOrder: (order: PlannedOrder) => void
+    onImportComplete?: () => void
+    onOrderCountChange?: (count: number) => void
+    scenario: ScenarioDetail | null
 }) {
   const colours = useProductColours()
   const [routeStepsOrderId, setRouteStepsOrderId] = useState<number | null>(
