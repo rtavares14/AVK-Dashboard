@@ -327,6 +327,8 @@ function OrderTimeBar({ times }: { times: OrderTimes }) {
 }
 
 export function OrdersPanel({
+  selectedDate,
+  onSelectDate,
   selectedOrderId,
   selectedPickIndices,
   onSelectPickIndices,
@@ -346,12 +348,10 @@ export function OrdersPanel({
   scenario: ScenarioDetail | null
 }) {
   const colours = useProductColours()
-
   const [routeStepsOrderId, setRouteStepsOrderId] = useState<number | null>(
     null,
   )
   const [orders, setOrders] = useState<PlannedOrder[]>([])
-  const [selectedDate, setSelectedDate] = useState(getTodayDate)
   const [loadingOrders, setLoadingOrders] = useState(true)
   const [loadedDate, setLoadedDate] = useState<string | null>(null)
   const [message, setMessage] = useState('')
@@ -478,7 +478,7 @@ export function OrdersPanel({
     const month = String(date.getMonth() + 1).padStart(2, '0')
     const day = String(date.getDate()).padStart(2, '0')
 
-    setSelectedDate(`${year}-${month}-${day}`)
+    onSelectDate(`${year}-${month}-${day}`)
   }
 
   const nextDate = () => {
@@ -489,7 +489,7 @@ export function OrdersPanel({
     const month = String(date.getMonth() + 1).padStart(2, '0')
     const day = String(date.getDate()).padStart(2, '0')
 
-    setSelectedDate(`${year}-${month}-${day}`)
+    onSelectDate(`${year}-${month}-${day}`)
   }
 
   const handleImportComplete = async () => {
@@ -536,7 +536,7 @@ export function OrdersPanel({
                 id="orders-date"
                 type="date"
                 value={selectedDate}
-                onChange={(event) => setSelectedDate(event.target.value)}
+                onChange={(event) => onSelectDate(event.target.value)}
                 className="mt-1 max-w-full rounded border border-slate-200 px-2 py-1 text-xs"
               />
             </div>
@@ -734,35 +734,17 @@ export function OrdersPanel({
                             product.valueClass,
                             colours,
                           )
-                          const isSelected = selectedPickIndices.includes(index)
 
                           return (
-                            <button
-                              type="button"
+                            <div
                               key={
                                 product.lineId ??
                                 `${product.itemNo}-${product.binCode ?? 'no-bin'}-${index}`
                               }
-                              onClick={() => onSelectPickIndices([index])}
-                              aria-pressed={isSelected}
-                              className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors ${
-                                isSelected ? 'bg-blue-100' : 'hover:bg-slate-50'
-                              }`}
+                              className="flex items-center gap-2 py-2 text-xs"
                             >
-                              <span
-                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
-                                  isSelected
-                                    ? 'border-blue-600 bg-blue-600'
-                                    : 'border-blue-600 bg-white'
-                                }`}
-                              >
-                                <span
-                                  className={
-                                    isSelected ? 'text-white' : 'text-blue-600'
-                                  }
-                                >
-                                  {index + 1}
-                                </span>
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+                                {index + 1}
                               </span>
 
                               {typeColor && (
@@ -780,7 +762,7 @@ export function OrdersPanel({
                               <span className="shrink-0 font-semibold text-slate-600">
                                 Take {product.quantity ?? '—'}
                               </span>
-                            </button>
+                            </div>
                           )
                         })}
                       </div>
