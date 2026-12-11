@@ -25,7 +25,7 @@ export interface Heatmap {
   }[]
 }
 
-// The forklift traffic of the last day with orders
-export function getHeatmap(): Promise<Heatmap> {
-  return apiGet<Heatmap>('/heatmap')
+// The forklift traffic of a day (YYYY-MM-DD)
+export function getHeatmap(date: string): Promise<Heatmap> {
+  return apiGet<Heatmap>(`/heatmap?date=${date}`)
 }

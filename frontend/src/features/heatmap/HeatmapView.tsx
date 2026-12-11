@@ -50,19 +50,21 @@ function cellTitle({ level, passes }: Heatmap['cells'][number]) {
 export function HeatmapView({
   warehouse,
   mapLayers,
+  date,
 }: {
   warehouse: Warehouse
   mapLayers: MapLayersState
+  date: string
 }) {
   const [heatmap, setHeatmap] = useState<Heatmap | null>(null)
   const [error, setError] = useState<string | null>(null)
   const floorClipId = useId()
 
   useEffect(() => {
-    getHeatmap().then(setHeatmap, (loadError: unknown) =>
+    getHeatmap(date).then(setHeatmap, (loadError: unknown) =>
       setError(`Could not load the heat map. ${errorText(loadError)}`),
     )
-  }, [])
+  }, [date])
 
   const { outline, unloading } = warehouse
   const xs = outline.map(([x]) => x)
@@ -76,10 +78,10 @@ export function HeatmapView({
   const floor = outline.map(([x, z]) => `${x},${z}`).join(' ')
 
   let caption = 'Loading the heat map…'
-  if (heatmap?.date) {
-    caption = `Forklift traffic of ${heatmap.orderCount} orders on ${formatDay(heatmap.date)}`
+  if (heatmap && heatmap.orderCount > 0) {
+    caption = `Forklift traffic of ${heatmap.orderCount} orders on ${formatDay(date)}`
   } else if (heatmap) {
-    caption = 'No orders have been imported yet.'
+    caption = `No orders on ${formatDay(date)}`
   }
 
   return (

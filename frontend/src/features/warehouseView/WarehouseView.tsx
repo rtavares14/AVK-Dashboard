@@ -20,6 +20,7 @@ export function WarehouseView({
   productType,
   mapLayers,
   levelLimit,
+  date,
 }: {
   view: View
   layout: LayoutFile | null | undefined
@@ -27,6 +28,7 @@ export function WarehouseView({
   productType: ProductTypeId | null
   mapLayers: MapLayersState
   levelLimit: number | null
+  date: string
 }) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
@@ -40,7 +42,14 @@ export function WarehouseView({
   )
 
   if (warehouse && view === 'heatmap')
-    return <HeatmapView warehouse={warehouse} mapLayers={mapLayers} />
+    return (
+      <HeatmapView
+        key={date}
+        warehouse={warehouse}
+        mapLayers={mapLayers}
+        date={date}
+      />
+    )
   if (warehouse)
     return (
       <WarehouseScene
