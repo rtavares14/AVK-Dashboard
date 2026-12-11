@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { LevelFilter } from '../features/LevelFilter.tsx'
 import { maxLevels } from '../scene/floorPlan.ts'
+import { LevelFilter } from '../features/LevelFilter.tsx'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
+import { OrdersPanel, type PlannedOrder } from './OrdersPanel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
@@ -10,68 +11,88 @@ import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
-import { OrderImportButton } from './OrderImportButton.tsx'
 import {
   ProductTypeFilter,
   type BinTypes,
   type ProductTypeId,
 } from '../features/ProductTypeFilter.tsx'
-import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 import {
   ProductColoursContext,
   useLoadProductColours,
 } from '../state/productColours.ts'
+import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 
 export function DashboardLayout() {
   const { layout, error, importFile } = useWarehouseLayout()
+
   const [productType, setProductType] = useState<ProductTypeId | null>(null)
+
   const [mapLayers, setMapLayers] = useState<MapLayersState>({
     rackLabels: true,
     loadingDock: true,
   })
+
   const [levelChoice, setLevelLimit] = useState<number | null>(null)
+
   const levelCount = layout ? maxLevels(layout) : 0
-  // A newly imported layout may have fewer levels than the one picked
+
+  // A newly imported layout may have fewer levels than the one picked.
   const levelLimit =
     levelChoice !== null && levelChoice < levelCount ? levelChoice : null
+
+  const [selectedOrder, setSelectedOrder] = useState<PlannedOrder | null>(null)
+
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
     return `Imported ${itemCount} items from ${file.name}.`
   })
+
   const binsImport = useFileImport(async (file) => {
     const { stockCount, snapshotDate, skipped } = await importBins(file)
+
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
-
   const productColours = useLoadProductColours()
   const [binTypes, setBinTypes] = useState<BinTypes | null>(null)
-  // Any import can change the types; without them bins stay uncoloured
+
+  // Any import can change the types; without them bins stay uncoloured.
   useEffect(() => {
     getBinTypes().then(setBinTypes, () => setBinTypes(null))
   }, [layout, itemsImport.result, binsImport.result])
+
+  function handleSelectOrder(order: PlannedOrder) {
+    setSelectedOrder((current) =>
+      current?.orderId === order.orderId ? null : order,
+    )
+  }
 
   return (
     <ProductColoursContext value={productColours}>
       <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
         <DashboardHeader />
+
         <div className="flex h-16 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-6">
           <ScenarioTabs />
+
           <ImportFileButton
             label="Import layout file"
             accept=".json,application/json"
             onImport={(file) => void importFile(file)}
           />
+
           <ImportFileButton
             label="Import items"
             accept=".xlsx"
             onImport={(file) => void itemsImport.importFile(file)}
           />
+
           <ImportFileButton
             label="Import bins"
             accept=".xlsx"
             onImport={(file) => void binsImport.importFile(file)}
           />
         </div>
+
         {error && (
           <p
             role="alert"
@@ -80,6 +101,7 @@ export function DashboardLayout() {
             {error}
           </p>
         )}
+
         {[itemsImport.result, binsImport.result].map(
           (result, index) =>
             result && (
@@ -96,6 +118,7 @@ export function DashboardLayout() {
               </p>
             ),
         )}
+
         <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[264px_minmax(0,1fr)_344px]">
           <Panel
             title="Layers"
@@ -106,13 +129,16 @@ export function DashboardLayout() {
               onChange={setProductType}
               binTypes={binTypes}
             />
+
             <LevelFilter
               value={levelLimit}
               max={levelCount}
               onChange={setLevelLimit}
             />
+
             <MapLayers value={mapLayers} onChange={setMapLayers} />
           </Panel>
+
           <Panel
             title="Warehouse view"
             description="Racks, levels and pallet locations."
@@ -130,9 +156,13 @@ export function DashboardLayout() {
           </Panel>
           <Panel
             title="Orders"
-            description="Import and manage warehouse orders."
+            description="View warehouse orders and their products."
+            className="min-h-0"
           >
-            <OrderImportButton />
+            <OrdersPanel
+              selectedOrderId={selectedOrder?.orderId ?? null}
+              onSelectOrder={handleSelectOrder}
+            />
           </Panel>
         </main>
       </div>
