@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Canvas, useFrame, useThree, type ThreeEvent, } from '@react-three/fiber'
-import { BoxGeometry, BufferGeometry, CanvasTexture, EdgesGeometry, Vector3, } from 'three'
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
+import {
+  BoxGeometry,
+  BufferGeometry,
+  CanvasTexture,
+  EdgesGeometry,
+  Vector3,
+} from 'three'
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import type { PlannedOrder } from '../layout/OrdersPanel.tsx'
 import { CameraController, DetailTracker } from './CameraController.tsx'
@@ -82,7 +88,10 @@ function PickNumberMarker({
 
   // Use the same thresholds as the automatic map detail switching.
   // Scale continuously with the camera zoom.
-  const markerScale = Math.min(4, Math.max(0.75, Math.pow(1.75 / relativeZoom, 2.5)))
+  const markerScale = Math.min(
+    4,
+    Math.max(0.75, Math.pow(1.75 / relativeZoom, 2.5)),
+  )
 
   const circleRadius = 46
   const numberFontSize = 36

@@ -57,29 +57,29 @@ export function OrderImportButton({
   }
 
   return (
-      <div className="flex flex-col items-start gap-2">
-        <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx"
-            hidden
-            onChange={handleFileChange}
-        />
+    <div className="flex flex-col items-start gap-2">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".xlsx"
+        hidden
+        onChange={handleFileChange}
+      />
 
-        <button
-            type="button"
-            disabled={loading || disabled}
-            onClick={() => fileInputRef.current?.click()}
-            className={`${BUTTON} ${
-                loading || disabled
-                    ? 'cursor-not-allowed bg-slate-400 text-white'
-                    : 'bg-blue-900 text-white hover:bg-blue-800'
-            }`}
-        >
-          {loading ? 'Importing picks from the database.' : 'Import picks'}
-        </button>
+      <button
+        type="button"
+        disabled={loading || disabled}
+        onClick={() => fileInputRef.current?.click()}
+        className={`${BUTTON} ${
+          loading || disabled
+            ? 'cursor-not-allowed bg-slate-400 text-white'
+            : 'bg-blue-900 text-white hover:bg-blue-800'
+        }`}
+      >
+        {loading ? 'Importing picks from the database.' : 'Import picks'}
+      </button>
 
-        {message && <output className="text-sm text-slate-600">{message}</output>}
-      </div>
+      {message && <output className="text-sm text-slate-600">{message}</output>}
+    </div>
   )
 }
