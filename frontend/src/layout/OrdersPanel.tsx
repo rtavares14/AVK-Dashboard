@@ -328,6 +328,8 @@ function OrderTimeBar({ times }: { times: OrderTimes }) {
 
 export function OrdersPanel({
   selectedOrderId,
+  selectedPickIndices,
+  onSelectPickIndices,
   onSelectOrder,
   onImportComplete,
   onOrderCountChange,
@@ -336,12 +338,15 @@ export function OrdersPanel({
   selectedDate: string
   onSelectDate: (date: string) => void
   selectedOrderId: number | null
+  selectedPickIndices: number[]
+  onSelectPickIndices: (indices: number[]) => void
   onSelectOrder: (order: PlannedOrder) => void
   onImportComplete?: () => void
   onOrderCountChange?: (count: number) => void
   scenario: ScenarioDetail | null
 }) {
   const colours = useProductColours()
+
   const [routeStepsOrderId, setRouteStepsOrderId] = useState<number | null>(
     null,
   )
@@ -592,6 +597,7 @@ export function OrdersPanel({
                   <h3 className="text-sm font-bold text-slate-800">
                     {routeOrder.orderNo ?? 'Unnamed order'}
                   </h3>
+
                   <p className="mt-1 text-xs text-slate-500">
                     Route steps · {routeOrder.products.length} picks
                   </p>
@@ -609,34 +615,40 @@ export function OrdersPanel({
                   </div>
 
                   {routeOrder.products.map((product, index) => {
-                    const typeColor = getProductTypeColor(
-                      product.valueClass,
-                      colours,
-                    )
+                    const isSelected = selectedPickIndices.includes(index)
 
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={
                           product.lineId ??
                           `${product.itemNo}-${product.binCode ?? 'no-bin'}-${index}`
                         }
-                        className="relative ml-3 border-l-2 border-slate-200 pb-1 pl-4"
+                        onClick={() => onSelectPickIndices([index])}
+                        aria-pressed={isSelected}
+                        className={`relative ml-3 block w-[calc(100%-0.75rem)] rounded-md border-l-2 pb-2 pl-4 text-left transition-colors ${
+                          isSelected
+                            ? 'border-blue-600 bg-blue-50'
+                            : 'border-slate-200 hover:bg-slate-50'
+                        }`}
                       >
-                        <div className="absolute -left-1.75 top-0 flex h-3 w-3 items-center justify-center rounded-full border-2 border-blue-600 bg-white" />
-
-                        <div className="flex items-center gap-2">
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+                        <span
+                          className={`absolute -left-3.25 top-0 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs font-bold ${
+                            isSelected
+                              ? 'border-blue-600 bg-blue-600'
+                              : 'border-blue-600 bg-white'
+                          }`}
+                        >
+                          <span
+                            className={
+                              isSelected ? 'text-white' : 'text-blue-600'
+                            }
+                          >
                             {index + 1}
                           </span>
+                        </span>
 
-                          {typeColor && (
-                            <span
-                              aria-hidden="true"
-                              className="h-3 w-3 shrink-0 rounded-sm border border-black/10"
-                              style={{ backgroundColor: typeColor }}
-                            />
-                          )}
-
+                        <div className="flex items-center gap-2">
                           <span className="min-w-0 flex-1 break-all text-xs font-bold text-slate-800">
                             {product.binCode ?? 'No bin assigned'}
                           </span>
@@ -653,10 +665,10 @@ export function OrdersPanel({
                             <span className="font-semibold text-slate-700">
                               {product.itemNo}
                             </span>{' '}
-                            {product.description?.trim() || 'No description'}
+                            {product.description?.trim() || ''}
                           </p>
                         </div>
-                      </div>
+                      </button>
                     )
                   })}
                 </div>
@@ -722,17 +734,35 @@ export function OrdersPanel({
                             product.valueClass,
                             colours,
                           )
+                          const isSelected = selectedPickIndices.includes(index)
 
                           return (
-                            <div
+                            <button
+                              type="button"
                               key={
                                 product.lineId ??
                                 `${product.itemNo}-${product.binCode ?? 'no-bin'}-${index}`
                               }
-                              className="flex items-center gap-2 py-2 text-xs"
+                              onClick={() => onSelectPickIndices([index])}
+                              aria-pressed={isSelected}
+                              className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors ${
+                                isSelected ? 'bg-blue-100' : 'hover:bg-slate-50'
+                              }`}
                             >
-                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
-                                {index + 1}
+                              <span
+                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
+                                  isSelected
+                                    ? 'border-blue-600 bg-blue-600'
+                                    : 'border-blue-600 bg-white'
+                                }`}
+                              >
+                                <span
+                                  className={
+                                    isSelected ? 'text-white' : 'text-blue-600'
+                                  }
+                                >
+                                  {index + 1}
+                                </span>
                               </span>
 
                               {typeColor && (
@@ -750,7 +780,7 @@ export function OrdersPanel({
                               <span className="shrink-0 font-semibold text-slate-600">
                                 Take {product.quantity ?? '—'}
                               </span>
-                            </div>
+                            </button>
                           )
                         })}
                       </div>
