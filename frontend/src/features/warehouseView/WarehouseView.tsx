@@ -19,6 +19,8 @@ export function WarehouseView({
   mapLayers,
   levelLimit,
   selectedOrder,
+  selectedPickIndices,
+  onSelectPickIndices,
 }: {
   layout: LayoutFile | null | undefined
   binTypes: BinTypes | null
@@ -26,6 +28,8 @@ export function WarehouseView({
   mapLayers: MapLayersState
   levelLimit: number | null
   selectedOrder: PlannedOrder | null
+  selectedPickIndices: number[]
+  onSelectPickIndices: (indices: number[]) => void
 }) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
@@ -46,6 +50,8 @@ export function WarehouseView({
         mapLayers={mapLayers}
         levelLimit={levelLimit}
         selectedOrder={selectedOrder}
+        selectedPickIndices={selectedPickIndices}
+        onSelectPickIndices={onSelectPickIndices}
       />
     )
   }
