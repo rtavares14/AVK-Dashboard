@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Canvas, type ThreeEvent } from '@react-three/fiber'
-import {
-  BoxGeometry,
-  BufferGeometry,
-  CanvasTexture,
-  EdgesGeometry,
-  Vector3,
-} from 'three'
+import { Canvas, useFrame, useThree, type ThreeEvent, } from '@react-three/fiber'
+import { BoxGeometry, BufferGeometry, CanvasTexture, EdgesGeometry, Vector3, } from 'three'
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import type { PlannedOrder } from '../layout/OrdersPanel.tsx'
 import { CameraController, DetailTracker } from './CameraController.tsx'
@@ -36,105 +30,175 @@ interface Hover {
   y: number
 }
 
+function MarkerZoomTracker({
+  controlsRef,
+  onChange,
+}: {
+  controlsRef: React.RefObject<MapControls | null>
+  onChange: (zoom: number) => void
+}) {
+  const camera = useThree((state) => state.camera)
+  const lastZoom = useRef<number | null>(null)
+
+  useFrame(() => {
+    const controls = controlsRef.current
+
+    if (!controls) return
+
+    const relativeZoom = camera.zoom / controls.zoom0
+
+    if (
+      lastZoom.current === null ||
+      Math.abs(relativeZoom - lastZoom.current) >= 0.02
+    ) {
+      lastZoom.current = relativeZoom
+      onChange(relativeZoom)
+    }
+  })
+
+  return null
+}
+
 function PickNumberMarker({
   position,
   numbers,
   binCode,
   level,
   quantity,
+  selected,
+  relativeZoom,
+  onClick,
 }: {
   position: [number, number, number]
   numbers: number[]
   binCode: string
   level: number
   quantity: number
+  selected: boolean
+  relativeZoom: number
+  onClick: () => void
 }) {
   const label = numbers.length > 0 ? numbers.join(', ') : '?'
+
+  // Use the same thresholds as the automatic map detail switching.
+  // Scale continuously with the camera zoom.
+  const markerScale = Math.min(4, Math.max(0.75, Math.pow(1.75 / relativeZoom, 2.5)))
+
+  const circleRadius = 46
+  const numberFontSize = 36
+
+  // Keep the labels visible; their size follows the same zoom factor.
+  const showBinLabel = true
+  const showDetails = true
 
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas')
     canvas.width = 900
-    canvas.height = 128
+    canvas.height = 220
 
     const context = canvas.getContext('2d')
     if (!context) return null
 
-    // Blue numbered circle
+    // Draw the numbered circle.
     context.beginPath()
-    context.arc(64, 64, 59, 0, Math.PI * 2)
-    context.fillStyle = '#2563eb'
+    context.arc(64, 158, circleRadius, 0, Math.PI * 2)
+
+    context.fillStyle = selected ? '#2563eb' : '#ffffff'
     context.fill()
 
     context.lineWidth = 6
-    context.strokeStyle = '#ffffff'
+    context.strokeStyle = selected ? '#ffffff' : '#2563eb'
     context.stroke()
 
-    context.fillStyle = '#ffffff'
+    context.fillStyle = selected ? '#ffffff' : '#2563eb'
     context.textAlign = 'center'
     context.textBaseline = 'middle'
+
     context.font =
       label.length > 4
-        ? 'bold 28px Arial'
-        : label.length > 2
-          ? 'bold 36px Arial'
-          : 'bold 48px Arial'
+        ? `bold ${Math.max(numberFontSize - 12, 20)}px Arial`
+        : `bold ${numberFontSize}px Arial`
 
-    context.fillText(label, 64, 66, 108)
+    context.fillText(label, 64, 160, circleRadius * 1.8)
 
-    const binText = binCode
-    const levelText = `L${level}`
-    const quantityText = `Take ${quantity}`
+    // Draw the black rectangle only when the zoom allows it.
+    if (showBinLabel) {
+      const binText = binCode
+      const levelText = `L${level}`
+      const quantityText = `Take ${quantity}`
 
-    const gap = 12
-    const padding = 8
-    const rectX = 132
-    const rectY = 25
-    const rectHeight = 78
+      const rectX = 0
+      const rectY = 8
 
-    let fontSize = 44
+      const fontSize = 40
+      const detailFontSize = fontSize - 8
+      const rectHeight = 64
+      const gap = 12
+      const padding = 12
 
-    const measureLabels = (size: number) => {
-      context.font = `bold ${size}px Arial`
+      const labels = showDetails
+        ? [
+            { text: binText, bold: true, fontSize, alpha: 1 },
+            {
+              text: levelText,
+              bold: false,
+              fontSize: detailFontSize,
+              alpha: 0.6,
+            },
+            {
+              text: quantityText,
+              bold: false,
+              fontSize: detailFontSize,
+              alpha: 0.6,
+            },
+          ]
+        : [{ text: binText, bold: true, fontSize, alpha: 1 }]
 
-      return (
-        context.measureText(binText).width +
-        context.measureText(levelText).width +
-        context.measureText(quantityText).width +
-        gap * 2
-      )
+      let textWidth = 0
+
+      for (const item of labels) {
+        context.font = `${item.bold ? 'bold ' : ''}${fontSize}px Arial`
+        textWidth += context.measureText(item.text).width
+      }
+
+      textWidth += gap * (labels.length - 1)
+
+      const rectWidth = Math.ceil(textWidth + padding * 2)
+
+      context.fillStyle = '#000000'
+      context.fillRect(rectX, rectY, rectWidth, rectHeight)
+
+      context.textBaseline = 'middle'
+      context.textAlign = 'left'
+
+      let x = rectX + padding
+      const textY = rectY + rectHeight / 2
+
+      for (const item of labels) {
+        context.globalAlpha = item.alpha
+        context.fillStyle = '#ffffff'
+        context.font = `${item.bold ? 'bold ' : ''}${item.fontSize}px Arial`
+
+        context.fillText(item.text, x, textY)
+
+        x += context.measureText(item.text).width + gap
+      }
+
+      context.globalAlpha = 1
     }
-
-    while (
-      fontSize > 12 &&
-      measureLabels(fontSize) > canvas.width - rectX - padding
-    ) {
-      fontSize--
-    }
-
-    context.font = `bold ${fontSize}px Arial`
-
-    const textWidth = measureLabels(fontSize)
-    const rectWidth = Math.ceil(textWidth + padding * 2)
-
-    context.fillStyle = '#111827'
-    context.fillRect(rectX, rectY, rectWidth, rectHeight)
-
-    context.fillStyle = '#ffffff'
-    context.textBaseline = 'middle'
-    context.textAlign = 'left'
-
-    let x = rectX + padding
-
-    context.fillText(binText, x, 64)
-    x += context.measureText(binText).width + gap
-
-    context.fillText(levelText, x, 64)
-    x += context.measureText(levelText).width + gap
-
-    context.fillText(quantityText, x, 64)
 
     return new CanvasTexture(canvas)
-  }, [label, binCode, level, quantity])
+  }, [
+    label,
+    binCode,
+    level,
+    quantity,
+    selected,
+    showBinLabel,
+    showDetails,
+    circleRadius,
+    numberFontSize,
+  ])
 
   useEffect(() => {
     return () => texture?.dispose()
@@ -145,9 +209,13 @@ function PickNumberMarker({
   return (
     <sprite
       position={position}
-      center={[64 / 900, 0.5]}
-      scale={[12, 2, 2]}
+      center={[64 / 900, 158 / 220]}
+      scale={[12 * markerScale, 2.93 * markerScale, 2]}
       renderOrder={10}
+      onClick={(event) => {
+        event.stopPropagation()
+        onClick()
+      }}
     >
       <spriteMaterial
         map={texture}
@@ -160,12 +228,41 @@ function PickNumberMarker({
   )
 }
 
+function PickMarkerConnector({
+  start,
+  end,
+}: {
+  start: [number, number, number]
+  end: [number, number, number]
+}) {
+  const geometry = useMemo(
+    () =>
+      new BufferGeometry().setFromPoints([
+        new Vector3(...start),
+        new Vector3(...end),
+      ]),
+    [start, end],
+  )
+
+  useEffect(() => {
+    return () => geometry.dispose()
+  }, [geometry])
+
+  return (
+    <lineSegments geometry={geometry} renderOrder={9}>
+      <lineBasicMaterial color="#2563eb" depthTest={false} depthWrite={false} />
+    </lineSegments>
+  )
+}
+
 export function WarehouseScene({
   warehouse,
   colors,
   mapLayers,
   levelLimit,
   selectedOrder,
+  selectedPickIndices,
+  onSelectPickIndices,
 }: {
   warehouse: Warehouse
   /** Colour per location ID; missing IDs stay neutral */
@@ -174,10 +271,13 @@ export function WarehouseScene({
   /** Highest level drawn; null draws all */
   levelLimit: number | null
   selectedOrder: PlannedOrder | null
+  selectedPickIndices: number[]
+  onSelectPickIndices: (indices: number[]) => void
 }) {
   const controlsRef = useRef<MapControls>(null)
   const labelElements = useLabelElements()
   const [mode, setMode] = useState<DetailMode>('auto')
+  const [relativeZoom, setRelativeZoom] = useState(1)
   const previousOrderId = useRef<number | null>(null)
 
   useEffect(() => {
@@ -260,6 +360,21 @@ export function WarehouseScene({
 
     return levelIds
   }, [warehouse.boxes.bins, selectedBinIds])
+
+  // Find the highest bin position in each rack.
+  const rackTopById = useMemo(() => {
+    const rackTops = new Map<string, number>()
+
+    for (const bin of warehouse.boxes.bins) {
+      // A-01-2-3 becomes A-01.
+      const rackId = bin.id.replace(/-\d+-\d+$/, '')
+      const binTop = bin.position[1] + bin.size[1] / 2
+
+      rackTops.set(rackId, Math.max(rackTops.get(rackId) ?? -Infinity, binTop))
+    }
+
+    return rackTops
+  }, [warehouse.boxes.bins])
 
   // Switching view unmounts the hovered box without a pointer-out event, so drop hovers from another view.
   const hover = pointer?.view === view ? pointer : null
@@ -397,8 +512,10 @@ export function WarehouseScene({
       <Canvas
         orthographic
         frameloop="demand"
-        // A still click on the floor or background, not a drag, closes the popup
-        onPointerMissed={() => setSelected(null)}
+        onPointerMissed={() => {
+          setSelected(null)
+          onSelectPickIndices([])
+        }}
       >
         <ambientLight intensity={1.3} />
         <directionalLight position={[-12, 30, 18]} intensity={1.5} />
@@ -408,6 +525,11 @@ export function WarehouseScene({
           controlsRef={controlsRef}
         />
         <DetailTracker controlsRef={controlsRef} onChange={setAutoStep} />
+
+        <MarkerZoomTracker
+          controlsRef={controlsRef}
+          onChange={setRelativeZoom}
+        />
         <Floor warehouse={warehouse} showDock={mapLayers.loadingDock} />
         {routeLines && (
           <>
@@ -418,18 +540,60 @@ export function WarehouseScene({
 
         {selectedOrder?.stops.map((stop, index) => {
           const binCode = stop.binCode.trim()
-          const endPoint = stop.point
           const bin = warehouse.boxes.bins.find((bin) => bin.id === binCode)
 
+          if (!bin) return null
+
+          const rackId = bin.id.replace(/-\d+-\d+$/, '')
+          const rackTop = rackTopById.get(rackId)
+
+          if (rackTop === undefined) return null
+
+          const binTop = bin.position[1] + bin.size[1] / 2
+
+          const markerY = rackTop + 5.5
+
+          const markerPosition: [number, number, number] = [
+            bin.position[0],
+            markerY,
+            bin.position[2],
+          ]
+
+          const connectorEnd: [number, number, number] = [
+            bin.position[0],
+            markerY - 1,
+            bin.position[2],
+          ]
+
+          const binPosition: [number, number, number] = [
+            bin.position[0],
+            binTop,
+            bin.position[2],
+          ]
+
           return (
-            <PickNumberMarker
-              key={`${binCode}-${index}`}
-              position={[endPoint.x, ROUTE_HEIGHT + 0.2, endPoint.y]}
-              numbers={productNumbersByBin.get(binCode) ?? []}
-              binCode={binCode}
-              level={bin?.level ?? 0}
-              quantity={productQuantityByBin.get(binCode) ?? 0}
-            />
+            <group key={`${binCode}-${index}`}>
+              <PickMarkerConnector start={binPosition} end={connectorEnd} />
+
+              <PickNumberMarker
+                position={markerPosition}
+                numbers={productNumbersByBin.get(binCode) ?? []}
+                binCode={binCode}
+                level={bin.level ?? 0}
+                quantity={productQuantityByBin.get(binCode) ?? 0}
+                selected={(productNumbersByBin.get(binCode) ?? []).some(
+                  (number) => selectedPickIndices.includes(number - 1),
+                )}
+                relativeZoom={relativeZoom}
+                onClick={() => {
+                  const indices = (productNumbersByBin.get(binCode) ?? []).map(
+                    (number) => number - 1,
+                  )
+
+                  onSelectPickIndices(indices)
+                }}
+              />
+            </group>
           )
         })}
         {mapLayers.rackLabels && (
@@ -444,7 +608,10 @@ export function WarehouseScene({
           colorOf={colorOf}
           pickedIds={pickedIds}
           onHover={onHover}
-          onSelect={(box) => setSelected({ id: box.id, detail })}
+          onSelect={(box) => {
+            setSelected({ id: box.id, detail })
+            onSelectPickIndices([])
+          }}
         />
         {hover && (
           <lineSegments

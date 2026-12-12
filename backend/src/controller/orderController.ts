@@ -27,13 +27,39 @@ export function getOrders(req: Request, res: Response) {
     productsByOrderId.set(line.orderId, existing)
   }
 
-  // Add product details to each planned order.
+  // Add product details to each planned order, following its route sequence.
   res.json({
     ...routePlan,
-    orders: routePlan.orders.map((order) => ({
-      ...order,
-      products: productsByOrderId.get(order.orderId) ?? [],
-    })),
+    orders: routePlan.orders.map((order) => {
+      const products = productsByOrderId.get(order.orderId) ?? []
+
+      // Assign each bin its position in the planned route.
+      const stopOrder = new Map(
+        order.stops.map((stop, index) => [stop.binCode.trim(), index]),
+      )
+
+      // Sort product lines so that products from the same bin stay together.
+      const sortedProducts = products
+        .map((product, originalIndex) => ({
+          product,
+          originalIndex,
+        }))
+        .sort((a, b) => {
+          const aPosition =
+            stopOrder.get(a.product.binCode?.trim() ?? '') ?? Infinity
+
+          const bPosition =
+            stopOrder.get(b.product.binCode?.trim() ?? '') ?? Infinity
+
+          return aPosition - bPosition || a.originalIndex - b.originalIndex
+        })
+        .map(({ product }) => product)
+
+      return {
+        ...order,
+        products: sortedProducts,
+      }
+    }),
   })
 }
 

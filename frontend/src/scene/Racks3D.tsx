@@ -32,15 +32,13 @@ export function Racks3D({
 }: Props) {
   const pickedRef = useRef<InstancedMesh>(null)
   const otherRef = useRef<InstancedMesh>(null)
-  const hasPickedIds = Boolean(pickedIds?.size)
+  const hasPickedIds = pickedIds !== null
 
-  // Define the picked boxes for determining which bins are selected.
   const pickedBoxes = useMemo(
     () => (hasPickedIds ? boxes.filter((box) => pickedIds!.has(box.id)) : []),
     [boxes, pickedIds, hasPickedIds],
   )
 
-  // Define the non-picked boxes that are not in the order.
   const otherBoxes = useMemo(
     () =>
       hasPickedIds ? boxes.filter((box) => !pickedIds!.has(box.id)) : boxes,
@@ -120,7 +118,12 @@ export function Racks3D({
                 depthWrite={false}
               />
             ) : (
-              <meshLambertMaterial />
+              <meshLambertMaterial
+                transparent={false}
+                opacity={1}
+                colorWrite={true}
+                depthWrite={true}
+              />
             )}
           </instancedMesh>
 
