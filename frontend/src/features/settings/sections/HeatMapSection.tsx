@@ -1,8 +1,17 @@
 import { FormSection } from '../../../components/FormSection.tsx'
 import { NumberField } from '../../../components/NumberField.tsx'
+import { HeatLegend } from '../../heatmap/HeatLegend.tsx'
 import type { SectionProps } from '../settings.ts'
 
 export function HeatMapSection({ settings, onChange }: SectionProps) {
+  const levels = {
+    mediumFrom: settings.heatmapMediumFrom,
+    highFrom: settings.heatmapHighFrom,
+  }
+  // The values the backend accepts; an empty field is NaN
+  const canPreview =
+    levels.mediumFrom >= 0 && levels.highFrom > levels.mediumFrom
+
   return (
     <FormSection
       id="heat-map"
@@ -22,12 +31,14 @@ export function HeatMapSection({ settings, onChange }: SectionProps) {
           value={settings.heatmapHighFrom}
           onChange={(value) => onChange({ heatmapHighFrom: value })}
         />
-        <div>
+        <div className="sm:col-span-3">
           <p className="text-sm font-semibold">Preview</p>
-          <div className="mt-3 h-2 rounded-full bg-gradient-to-r from-slate-100 to-slate-900" />
-          <div className="mt-1 flex justify-between text-xs text-slate-500">
-            <span>Low</span>
-            <span>High</span>
+          <div className="mt-3 text-xs text-slate-600">
+            {canPreview ? (
+              <HeatLegend levels={levels} />
+            ) : (
+              'Fill in both values, with high traffic above medium traffic.'
+            )}
           </div>
         </div>
       </div>

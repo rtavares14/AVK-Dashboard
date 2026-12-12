@@ -90,7 +90,7 @@ function getBinLocation(binCode: string | null): string {
   return `Aisle ${aisle}, bay ${bay}, level ${level}`
 }
 
-function getTodayDate(): string {
+export function getTodayDate(): string {
   const today = new Date()
   const year = today.getFullYear()
   const month = String(today.getMonth() + 1).padStart(2, '0')
@@ -284,11 +284,15 @@ function OrderTimeBar({ times }: { times: OrderTimes }) {
 }
 
 export function OrdersPanel({
+  selectedDate,
+  onSelectDate,
   selectedOrderId,
   selectedPickIndices,
   onSelectPickIndices,
   onSelectOrder,
 }: {
+  selectedDate: string
+  onSelectDate: (date: string) => void
   selectedOrderId: number | null
   selectedPickIndices: number[]
   onSelectPickIndices: (indices: number[]) => void
@@ -300,7 +304,6 @@ export function OrdersPanel({
     null,
   )
   const [orders, setOrders] = useState<PlannedOrder[]>([])
-  const [selectedDate, setSelectedDate] = useState(getTodayDate)
   const [loadingOrders, setLoadingOrders] = useState(true)
   const [message, setMessage] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
@@ -397,7 +400,7 @@ export function OrdersPanel({
     const month = String(date.getMonth() + 1).padStart(2, '0')
     const day = String(date.getDate()).padStart(2, '0')
 
-    setSelectedDate(`${year}-${month}-${day}`)
+    onSelectDate(`${year}-${month}-${day}`)
   }
 
   const nextDate = () => {
@@ -408,7 +411,7 @@ export function OrdersPanel({
     const month = String(date.getMonth() + 1).padStart(2, '0')
     const day = String(date.getDate()).padStart(2, '0')
 
-    setSelectedDate(`${year}-${month}-${day}`)
+    onSelectDate(`${year}-${month}-${day}`)
   }
 
   const handleImportComplete = async () => {
@@ -454,7 +457,7 @@ export function OrdersPanel({
                 id="orders-date"
                 type="date"
                 value={selectedDate}
-                onChange={(event) => setSelectedDate(event.target.value)}
+                onChange={(event) => onSelectDate(event.target.value)}
                 className="mt-1 max-w-full rounded border border-slate-200 px-2 py-1 text-xs"
               />
             </div>

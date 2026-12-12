@@ -10,24 +10,30 @@ import {
   type BinTypes,
   type ProductTypeId,
 } from '../ProductTypeFilter.tsx'
+import { HeatmapView } from '../heatmap/HeatmapView.tsx'
+import type { View } from './ViewSwitch.tsx'
 
 // undefined means the layout is still loading
 export function WarehouseView({
+  view,
   layout,
   binTypes,
   productType,
   mapLayers,
   levelLimit,
   selectedOrder,
+  date,
   selectedPickIndices,
   onSelectPickIndices,
 }: {
+  view: View
   layout: LayoutFile | null | undefined
   binTypes: BinTypes | null
   productType: ProductTypeId | null
   mapLayers: MapLayersState
   levelLimit: number | null
   selectedOrder: PlannedOrder | null
+  date: string
   selectedPickIndices: number[]
   onSelectPickIndices: (indices: number[]) => void
 }) {
@@ -42,7 +48,16 @@ export function WarehouseView({
     [binTypes, productType, colours],
   )
 
-  if (warehouse) {
+  if (warehouse && view === 'heatmap')
+    return (
+      <HeatmapView
+        key={date}
+        warehouse={warehouse}
+        mapLayers={mapLayers}
+        date={date}
+      />
+    )
+  if (warehouse)
     return (
       <WarehouseScene
         warehouse={warehouse}
@@ -54,10 +69,7 @@ export function WarehouseView({
         onSelectPickIndices={onSelectPickIndices}
       />
     )
-  }
-
   if (layout === undefined) return null
-
   return (
     <p className="text-sm text-slate-500">
       No layout has been imported yet. Use "Import layout file".

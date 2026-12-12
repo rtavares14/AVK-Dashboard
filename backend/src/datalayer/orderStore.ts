@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { eq, max } from 'drizzle-orm'
 import { getDatabase } from './database.ts'
 import { orderLines, orders, items } from './schema.ts'
 
@@ -39,4 +39,13 @@ export function findOrderBinLines(orderId: number) {
     .where(eq(orderLines.orderId, orderId))
     .all()
     .flatMap(({ binCode, itemNo }) => (binCode ? [{ binCode, itemNo }] : []))
+}
+
+// The last day with orders, or null when none have been imported
+export function findLatestPickDate() {
+  const row = getDatabase()
+    .select({ pickDate: max(orders.pickDate) })
+    .from(orders)
+    .get()
+  return row?.pickDate ?? null
 }
