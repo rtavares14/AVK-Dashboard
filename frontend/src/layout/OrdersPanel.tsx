@@ -7,16 +7,6 @@ import {
   useProductColours,
 } from '../state/productColours.ts'
 
-interface OrderProduct {
-  lineId?: number
-  orderId: number
-  itemNo: string
-  description: string | null
-  quantity: number | null
-  binCode: string | null
-  valueClass: string | null
-}
-
 interface Point {
   x: number
   y: number
@@ -39,6 +29,16 @@ interface OrderTimes {
   pickingTimeS: number
   returnTimeS: number
   totalTimeS: number
+}
+
+interface OrderProduct {
+  lineId?: number
+  orderId: number
+  itemNo: string
+  description: string | null
+  quantity: number | null
+  binCode: string | null
+  valueClass: string | null
 }
 
 export interface PlannedOrder {
@@ -546,6 +546,9 @@ export function OrdersPanel({
                         }
                         onClick={() => onSelectPickIndices([index])}
                         aria-pressed={isSelected}
+                        aria-label={`Select pick ${index + 1}: ${product.itemNo}, ${
+                          product.binCode ?? 'no bin assigned'
+                        }, quantity ${product.quantity ?? 'unknown'}`}
                         className={`relative ml-3 block w-[calc(100%-0.75rem)] rounded-md border-l-2 pb-2 pl-4 text-left transition-colors ${
                           isSelected
                             ? 'border-blue-600 bg-blue-50'
