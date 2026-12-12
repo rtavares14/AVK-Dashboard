@@ -1,14 +1,8 @@
 import { findCurrentLayout } from '../datalayer/layoutStore.ts'
 import { findOrderBinLines, findOrdersOnDate } from '../datalayer/orderStore.ts'
 import { findSettings } from '../datalayer/settingsStore.ts'
-import {
-  buildAisleGraph,
-  closestPoint,
-  distance,
-  shortestPath,
-  type Point,
-  type Segment,
-} from './aisleGraph.ts'
+import { buildAisleGraph, closestPoint, distance, shortestPath, type Point, type Segment } from './aisleGraph.ts'
+import { writeLog } from '../middleware/requestLogger.ts'
 
 // One bin the forklift visits; levels of one position share a floor point
 export interface Stop {
@@ -66,8 +60,12 @@ function stopPoint(binCentre: Point, aisles: Segment[]): Point {
 type PlanContext = ReturnType<typeof loadPlanContext>
 
 function loadPlanContext() {
+  writeLog('INFO', 'loadPlanContext: Loading warehouse layout and picking settings.')
   const layout = findCurrentLayout()
-  if (!layout) throw new Error('No layout has been imported yet.')
+  if (!layout) {
+    writeLog('WARN', 'loadPlanContext: Cannot load route context because no warehouse layout has been imported.')
+    throw new Error('No layout has been imported yet.')
+  }
 
   const aisles: Segment[] = layout.aisles.map((aisle) => [
     { x: aisle.x1M, y: aisle.y1M },
@@ -101,7 +99,7 @@ export function planOrderRoute(
   for (const { binCode, itemNo } of findOrderBinLines(orderId)) {
     binItems.set(binCode, (binItems.get(binCode) ?? new Set()).add(itemNo))
   }
-
+  writeLog('INFO',`planOrderRoute: Order ${orderId} contains ${binItems.size} distinct bin locations.`)
   const stops: Stop[] = []
   const unknownBinCodes: string[] = []
   let levelS = 0
@@ -110,6 +108,7 @@ export function planOrderRoute(
     const rack = bin && racks.get(bin.rackCode)
     if (!bin || !rack) {
       unknownBinCodes.push(binCode)
+      writeLog('WARN',`planOrderRoute: Order ${orderId} references unknown bin ${binCode}.`,)
       continue
     }
     const positionLengthM = rack.lengthM / positionCounts.get(rack.code)!
@@ -127,6 +126,7 @@ export function planOrderRoute(
     levelS += stopLevelS
   }
   if (stops.length === 0) {
+    writeLog('WARN',`planOrderRoute: Order ${orderId} has no valid picking stops. ${unknownBinCodes.length} unknown bin(s) found.`,)
     const pickTime = {
       binCount: 0,
       driveS: 0,
@@ -135,6 +135,7 @@ export function planOrderRoute(
       dockS: 0,
       totalS: 0,
     }
+    writeLog('INFO',`planOrderRoute: Route calculated for order ${orderId}. ${stops.length} stops, ${unknownBinCodes.length} unknown bins and ${(pickTime.totalS * 1000).toFixed(2)}ms estimated picking time.`)
     return { stops, path: [], lengthM: 0, unknownBinCodes, pickTime }
   }
 
@@ -185,6 +186,7 @@ interface OrderRoute extends Route {
 
 // The route and pick time of every order picked on `date` (YYYY-MM-DD)
 export function planDayRoutes(date: string) {
+  writeLog('INFO', `planDayRoutes: Starting route planning for ${date}.`)
   const context = loadPlanContext()
   const orders: OrderRoute[] = findOrdersOnDate(date).map((order) => ({
     orderId: order.id,

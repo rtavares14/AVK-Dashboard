@@ -2,6 +2,7 @@ import { findLatestPickDate } from '../datalayer/orderStore.ts'
 import { findSettings } from '../datalayer/settingsStore.ts'
 import { distance, type Point } from './aisleGraph.ts'
 import { planDayRoutes } from './pickRouteService.ts'
+import { writeLog } from '../middleware/requestLogger.ts'
 
 // The width of one cell
 const CELL_SIZE_M = 1.25
@@ -46,9 +47,11 @@ interface GridCell {
 
 // The heat map of `date`, or of the last day with orders
 export function getDayHeatmap(date?: string): Heatmap {
+  writeLog('INFO',`getDayHeatmap: Generating heatmap${date ? ` for ${date}` : ' for the latest pick date'}.`)
   const day = date ?? findLatestPickDate()
   const routes = day ? planDayRoutes(day).orders : []
   const levels = trafficLevels()
+  writeLog('INFO',`getDayHeatmap: Heatmap generated${day ? ` for ${day}` : ''}. ${routes.length} orders, ${heatmapCells(routes.map((route) => route.path), levels).length} cells, cell size ${CELL_SIZE_M}m.`)
   return {
     date: day,
     orderCount: routes.length,
@@ -66,6 +69,7 @@ export function heatmapCells(
   levels: TrafficLevels,
   cellSizeM = CELL_SIZE_M,
 ): HeatmapCell[] {
+  writeLog('INFO',`heatmapCells: Calculating heatmap from ${paths.length} paths using ${cellSizeM}m cells.`)
   const passes = countPasses(paths, cellSizeM)
   return spreadHeat(passes.values()).map(({ column, row, heat }) => ({
     x: column * cellSizeM,
@@ -74,12 +78,14 @@ export function heatmapCells(
     heat,
     level: trafficLevel(heat, levels),
   }))
+
 }
 
 // Passes per day from which a cell is medium or high traffic, as set on the
 // settings page
 function trafficLevels(): TrafficLevels {
   const { heatmapMediumFrom, heatmapHighFrom } = findSettings()
+  writeLog('INFO',`trafficLevels: Loaded traffic thresholds. Medium: ${heatmapMediumFrom} passes, high: ${heatmapHighFrom} passes.`)
   return { mediumFrom: heatmapMediumFrom, highFrom: heatmapHighFrom }
 }
 

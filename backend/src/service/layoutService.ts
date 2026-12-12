@@ -1,17 +1,9 @@
 import { parse, type ParseError } from 'jsonc-parser'
-import {
-  findCurrentLayout,
-  saveCurrentLayout,
-  type LayoutRecords,
-  type StoredLayout,
-} from '../datalayer/layoutStore.ts'
-import {
-  warehouseLayoutSchema,
-  type RackLayout,
-  type WarehouseLayout,
-} from '../model/warehouseLayout.ts'
+import { findCurrentLayout, saveCurrentLayout, type LayoutRecords, type StoredLayout } from '../datalayer/layoutStore.ts'
+import { warehouseLayoutSchema, type RackLayout, type WarehouseLayout } from '../model/warehouseLayout.ts'
 import type { ImportIssue } from '../model/importIssue.ts'
 import { validateLayout, type ValidationResult } from './layoutValidator.ts'
+import { writeLog } from '../middleware/requestLogger.ts'
 
 type StoredRack = StoredLayout['racks'][number]
 type StoredBin = StoredLayout['bins'][number]
@@ -34,12 +26,16 @@ export function parseLayoutText(
   content: string,
 ): { ok: true; value: unknown } | { ok: false; issues: ImportIssue[] } {
   const text = content.replace(BYTE_ORDER_MARK, '')
-
+  writeLog('INFO', 'parseLayoutText: Successfully parsed layout JSON.')
   try {
     return { ok: true, value: JSON.parse(text) }
-  } catch (error) {
+  } catch (error: unknown) {
+    const line = findErrorLine(text)
+
+    writeLog('WARN', `parseLayoutText: Invalid JSON at line ${line}: ${error instanceof Error ? error.message : String(error)}`)
+
     const issue = {
-      path: `line ${findErrorLine(text)}`,
+      path: `line ${line}`,
       message: `is not valid JSON: ${String(error)}`,
     }
     return { ok: false, issues: [issue] }
@@ -160,15 +156,54 @@ export function importLayoutFile(
   content: string,
   fileName: string | null,
 ): ValidationResult {
-  const parsed = parseLayoutText(content)
-  if (!parsed.ok) return parsed
+  writeLog('INFO', `importLayoutFile: Starting warehouse layout import${fileName ? ` for ${fileName}` : '.'}`)
 
-  const result = validateLayout(parsed.value)
-  if (result.ok) saveCurrentLayout(toLayoutRecords(result.layout, fileName))
-  return result
+  try {
+    const parsed = parseLayoutText(content)
+
+    if (!parsed.ok) {
+      writeLog('WARN', `importLayoutFile: Layout import failed during JSON parsing. ${parsed.issues.length} issue(s) found.`)
+      return parsed
+    }
+
+    const result = validateLayout(parsed.value)
+
+    if (!result.ok) {
+      writeLog('WARN', `importLayoutFile: Layout validation failed. ${JSON.stringify(result)}`)
+      return result
+    }
+
+    const records = toLayoutRecords(result.layout, fileName)
+    saveCurrentLayout(records)
+
+    const rackCount = result.layout.rows.reduce(
+      (total, row) => total + row.racks.length,
+      0,
+    )
+
+    writeLog('INFO', `importLayoutFile: Successfully imported layout "${result.layout.name}". ${result.layout.rows.length} rows and ${rackCount} racks processed.`)
+
+    return result
+  } catch (error: unknown) {
+    writeLog('WARN', `importLayoutFile: Layout import failed: ${error instanceof Error ? error.message : String(error)}`)
+    throw error
+  }
 }
 
 export function getCurrentLayout() {
-  const stored = findCurrentLayout()
-  return stored && toWarehouseLayout(stored)
+  try {
+    const stored = findCurrentLayout()
+
+    if (!stored) {
+      writeLog('INFO', 'getCurrentLayout: No stored warehouse layout found.')
+      return undefined
+    }
+
+    const layout = toWarehouseLayout(stored)
+    writeLog('INFO', `getCurrentLayout: Successfully retrieved warehouse layout "${layout.name}".`)
+    return layout
+  } catch (error: unknown) {
+    writeLog('WARN', `getCurrentLayout: Failed to retrieve warehouse layout: ${error instanceof Error ? error.message : String(error)}`)
+    throw error
+  }
 }
