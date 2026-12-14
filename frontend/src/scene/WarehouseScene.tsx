@@ -251,7 +251,7 @@ function PickNumberMarker({
   return (
     <sprite
       position={position}
-      center={[64 / 900, 158 / 220]}
+      center={[64 / 900, 1 - 158 / 220]}
       scale={[12 * markerScale, 2.93 * markerScale, 2]}
       renderOrder={10}
       onClick={(event) => {
