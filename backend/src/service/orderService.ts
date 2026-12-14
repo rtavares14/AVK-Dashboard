@@ -44,7 +44,10 @@ function parsePicksFile(content: Buffer): ParseResult {
   const sheet = readSheet(content, REQUIRED_COLUMNS)
 
   if (!sheet.ok) {
-    writeLog('WARN', `parsePicksFile: Spreadsheet structure validation failed: ${JSON.stringify(sheet)}`)
+    writeLog(
+      'WARN',
+      `parsePicksFile: Spreadsheet structure validation failed: ${JSON.stringify(sheet)}`,
+    )
     return sheet
   }
   const issues: ImportIssue[] = []
@@ -78,7 +81,10 @@ function parsePicksFile(content: Buffer): ParseResult {
   }
 
   if (issues.length > 0) {
-    writeLog('WARN', `parsePicksFile: Found ${issues.length} invalid row(s): ${JSON.stringify(issues)}`)
+    writeLog(
+      'WARN',
+      `parsePicksFile: Found ${issues.length} invalid row(s): ${JSON.stringify(issues)}`,
+    )
     return { ok: false, issues }
   }
 
@@ -96,7 +102,8 @@ function parsePicksFile(content: Buffer): ParseResult {
 function toSafeString(value: unknown): string {
   if (typeof value === 'string') return value.trim()
 
-  if (typeof value === 'number' || typeof value === 'bigint') return String(value)
+  if (typeof value === 'number' || typeof value === 'bigint')
+    return String(value)
 
   if (typeof value === 'boolean') return String(value)
 
@@ -153,16 +160,25 @@ export async function importOrdersFile(content: Buffer): Promise<
       issues: ImportIssue[]
     }
 > {
-  writeLog('INFO', `importOrdersFile: Starting order import. File size: ${content.length} bytes.`)
+  writeLog(
+    'INFO',
+    `importOrdersFile: Starting order import. File size: ${content.length} bytes.`,
+  )
   try {
     const parsed = parsePicksFile(content)
 
     if (!parsed.ok) {
-      writeLog('WARN', `importOrdersFile: File validation failed. ${parsed.issues.length} issue(s) found: ${JSON.stringify(parsed.issues)}`)
+      writeLog(
+        'WARN',
+        `importOrdersFile: File validation failed. ${parsed.issues.length} issue(s) found: ${JSON.stringify(parsed.issues)}`,
+      )
       return parsed
     }
 
-    writeLog('INFO', `importOrdersFile: File validation successful. ${parsed.rows.length} rows parsed.` )
+    writeLog(
+      'INFO',
+      `importOrdersFile: File validation successful. ${parsed.rows.length} rows parsed.`,
+    )
 
     const imported = importOrderRows(getDatabase(), parsed.rows)
 
@@ -172,10 +188,13 @@ export async function importOrdersFile(content: Buffer): Promise<
       rowsImported: imported.rowsImported,
     }
   } catch (error: unknown) {
-      writeLog('WARN', `importOrdersFile: Import failed: ${error instanceof Error ? error.message : String(error)}`)
+    writeLog(
+      'WARN',
+      `importOrdersFile: Import failed: ${error instanceof Error ? error.message : String(error)}`,
+    )
 
-      throw error
-    }
+    throw error
+  }
 }
 
 function importOrderRows(
@@ -185,13 +204,19 @@ function importOrderRows(
   orderCount: number
   rowsImported: number
 } {
-  writeLog('INFO', `importOrderRows: Starting database import for ${picks.length} spreadsheet rows.`)
+  writeLog(
+    'INFO',
+    `importOrderRows: Starting database import for ${picks.length} spreadsheet rows.`,
+  )
   return db.transaction((tx) => {
     const itemMap = new Map<
       string,
       { itemNo: string; description: string | null; valueClass: string | null }
     >()
-    writeLog('INFO', `importOrderRows: Processing ${itemMap.size} unique items.`)
+    writeLog(
+      'INFO',
+      `importOrderRows: Processing ${itemMap.size} unique items.`,
+    )
     function addItem(
       itemNoValue: unknown,
       descriptionValue?: unknown,
@@ -265,7 +290,10 @@ function importOrderRows(
 
       orderGroups.get(groupKey)?.rows.push(row)
     }
-    writeLog('INFO', `importOrderRows: Identified ${orderGroups.size} order group(s).`,)
+    writeLog(
+      'INFO',
+      `importOrderRows: Identified ${orderGroups.size} order group(s).`,
+    )
 
     let ordersImported = 0
     let orderLinesImported = 0
@@ -354,7 +382,10 @@ function importOrderRows(
         orderLinesImported++
       }
     }
-    writeLog('INFO', `importOrderRows: Database transaction completed. ${ordersImported} orders and ${orderLinesImported} order lines imported. ${itemMap.size} unique items processed.`)
+    writeLog(
+      'INFO',
+      `importOrderRows: Database transaction completed. ${ordersImported} orders and ${orderLinesImported} order lines imported. ${itemMap.size} unique items processed.`,
+    )
     return {
       orderCount: ordersImported,
       rowsImported: itemMap.size + ordersImported + orderLinesImported,

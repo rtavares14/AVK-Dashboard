@@ -44,9 +44,7 @@ function getLogSource(): string {
       continue
     }
 
-    const fileName = path.basename(
-      match[1].replace(/^file:\/\//, ''),
-    )
+    const fileName = path.basename(match[1].replace(/^file:\/\//, ''))
 
     return `${fileName}:${match[2]}`
   }
@@ -54,18 +52,11 @@ function getLogSource(): string {
   return 'File not found'
 }
 
-function formatLog(
-  level: LogLevel,
-  source: string,
-  message: string,
-): string {
+function formatLog(level: LogLevel, source: string, message: string): string {
   return `[${getDate()} ${getTime()}] [${level}] [${source}] ${message}\n`
 }
 
-export function writeLog(
-  level: LogLevel,
-  message: string,
-): void {
+export function writeLog(level: LogLevel, message: string): void {
   const source = getLogSource()
   const logEntry = formatLog(level, source, message)
 
@@ -102,11 +93,7 @@ process.on('exit', () => {
   try {
     fs.appendFileSync(
       getLogFile(),
-      formatLog(
-        'INFO',
-        'requestLogger.ts',
-        'Backend process is shutting down',
-      ),
+      formatLog('INFO', 'requestLogger.ts', 'Backend process is shutting down'),
       'utf8',
     )
   } catch (error) {
@@ -126,7 +113,10 @@ export function requestLogger(
 
     const level: LogLevel = res.statusCode >= 400 ? 'WARN' : 'INFO'
 
-    writeLog(level, `${req.method} ${req.originalUrl} completed in ${duration}ms (${res.statusCode})`,)
+    writeLog(
+      level,
+      `${req.method} ${req.originalUrl} completed in ${duration}ms (${res.statusCode})`,
+    )
   })
 
   next()

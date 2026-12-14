@@ -12,13 +12,19 @@ export type ValidationResult =
 export function validateLayout(input: unknown): ValidationResult {
   const result = warehouseLayoutSchema.safeParse(input, { reportInput: true })
   if (result.success) {
-    writeLog('INFO',`validateLayout: Layout validation successful. ${result.data.rows.length} bins validated.`)
+    writeLog(
+      'INFO',
+      `validateLayout: Layout validation successful. ${result.data.rows.length} bins validated.`,
+    )
     return { ok: true, layout: result.data }
   }
   const issues = result.error.issues.flatMap((issue) =>
     toImportIssues(input, issue),
   )
-  writeLog('INFO',`validateLayout: Layout validation failed. ${issues.length} issue(s): ${JSON.stringify(issues)}`)
+  writeLog(
+    'INFO',
+    `validateLayout: Layout validation failed. ${issues.length} issue(s): ${JSON.stringify(issues)}`,
+  )
   return { ok: false, issues }
 }
 

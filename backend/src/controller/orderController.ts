@@ -37,20 +37,24 @@ export function getOrders(req: Request, res: Response) {
       products: productsByOrderId.get(order.orderId) ?? [],
     }))
 
-    writeLog('INFO', `getOrders: Retrieved ${orders.length} orders for ${date}.`)
+    writeLog(
+      'INFO',
+      `getOrders: Retrieved ${orders.length} orders for ${date}.`,
+    )
 
     res.json({
       ...routePlan,
       orders,
     })
-
   } catch (error) {
-    writeLog('WARN', `getOrders: Failed to retrieve orders for ${date}: ${error instanceof Error ? error.message : String(error)}`)
+    writeLog(
+      'WARN',
+      `getOrders: Failed to retrieve orders for ${date}: ${error instanceof Error ? error.message : String(error)}`,
+    )
 
     res.status(500).json({
       message: 'Failed to retrieve orders.',
     })
-
   }
 }
 
@@ -91,13 +95,15 @@ export function getOrderTimes(req: Request, res: Response) {
   }
 }
 
-
 export async function uploadOrders(req: Request, res: Response) {
   const fileLabel = uploadedFileName(req) ?? 'the uploaded Picks file'
 
   // The body is only a Buffer when the file was sent as raw bytes.
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
-    writeLog('WARN', `uploadOrders: Import of ${fileLabel} failed: empty or invalid request body.`,)
+    writeLog(
+      'WARN',
+      `uploadOrders: Import of ${fileLabel} failed: empty or invalid request body.`,
+    )
     return res.status(400).json({
       message: `Import of ${fileLabel} failed: send the Excel file as the request body.`,
       issues: [],
@@ -105,7 +111,10 @@ export async function uploadOrders(req: Request, res: Response) {
   }
 
   if (!fileLabel.toLowerCase().endsWith('.xlsx')) {
-    writeLog('WARN', `uploadOrders: Import of ${fileLabel} failed: invalid file extension.`,)
+    writeLog(
+      'WARN',
+      `uploadOrders: Import of ${fileLabel} failed: invalid file extension.`,
+    )
 
     return res.status(400).json({
       message: `Import of ${fileLabel} failed: the file must be an .xlsx file.`,
@@ -117,7 +126,10 @@ export async function uploadOrders(req: Request, res: Response) {
     const result = await importOrdersFile(req.body)
 
     if (!result.ok) {
-      writeLog('WARN', `uploadOrders: Import of ${fileLabel} failed validation. ${result.issues.length} issue(s) found.`,)
+      writeLog(
+        'WARN',
+        `uploadOrders: Import of ${fileLabel} failed validation. ${result.issues.length} issue(s) found.`,
+      )
       sendImportFailure(
         res,
         fileLabel,
@@ -126,14 +138,20 @@ export async function uploadOrders(req: Request, res: Response) {
       )
       return null
     }
-    writeLog('INFO', `uploadOrders: Successfully imported ${result.orderCount} orders and ${result.rowsImported} rows from ${fileLabel}.`,)
+    writeLog(
+      'INFO',
+      `uploadOrders: Successfully imported ${result.orderCount} orders and ${result.rowsImported} rows from ${fileLabel}.`,
+    )
     return res.status(201).json({
       orderCount: result.orderCount,
       rowsImported: result.rowsImported,
     })
   } catch (error: unknown) {
     console.error('Orders import error:', error)
-    writeLog('WARN', `uploadOrders: Import of ${fileLabel} failed: ${error instanceof Error ? error.message : String(error)}`,)
+    writeLog(
+      'WARN',
+      `uploadOrders: Import of ${fileLabel} failed: ${error instanceof Error ? error.message : String(error)}`,
+    )
 
     return res.status(500).json({
       message:
