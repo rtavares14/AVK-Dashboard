@@ -130,13 +130,12 @@ export function Racks3D({
             )}
           </instancedMesh>
 
-          <lineSegments geometry={otherOutline}>
-            <lineBasicMaterial
-              color="#8e9399"
-              transparent
-              opacity={hasPickedIds ? 0.06 : 0.45}
-            />
-          </lineSegments>
+          {/* Hide borders of bins off the route so the route bins stand out. */}
+          {!hasPickedIds && (
+            <lineSegments geometry={otherOutline}>
+              <lineBasicMaterial color="#475569" transparent opacity={0.45} />
+            </lineSegments>
+          )}
         </>
       )}
     </>
