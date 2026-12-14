@@ -36,6 +36,10 @@ interface Hover {
   y: number
 }
 
+function getPickMarkerScale(relativeZoom: number): number {
+  return Math.min(2.8, Math.max(0.55, Math.sqrt(relativeZoom) * 1.6))
+}
+
 function MarkerZoomTracker({
   controlsRef,
   onChange,
@@ -74,6 +78,8 @@ function PickNumberMarker({
   selected,
   relativeZoom,
   onClick,
+  showBinLabel,
+  showDetails,
 }: {
   position: [number, number, number]
   numbers: number[]
@@ -83,22 +89,16 @@ function PickNumberMarker({
   selected: boolean
   relativeZoom: number
   onClick: () => void
+  showBinLabel: boolean
+  showDetails: boolean
 }) {
   const label = numbers.length > 0 ? numbers.join(', ') : '?'
 
-  // Use the same thresholds as the automatic map detail switching.
-  // Scale continuously with the camera zoom.
-  const markerScale = Math.min(
-    4,
-    Math.max(0.75, Math.pow(1.75 / relativeZoom, 2.5)),
-  )
+  const markerScale = getPickMarkerScale(relativeZoom)
 
-  const circleRadius = 46
-  const numberFontSize = 36
-
-  // Keep the labels visible; their size follows the same zoom factor.
-  const showBinLabel = true
-  const showDetails = true
+  // Make the marker much larger when fully zoomed out.
+  const circleRadius = 58
+  const numberFontSize = 48
 
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas')
@@ -125,7 +125,7 @@ function PickNumberMarker({
 
     context.font =
       label.length > 4
-        ? `bold ${Math.max(numberFontSize - 12, 20)}px Arial`
+        ? `bold ${Math.max(numberFontSize - 12, 24)}px Arial`
         : `bold ${numberFontSize}px Arial`
 
     context.fillText(label, 64, 160, circleRadius * 1.8)
@@ -166,7 +166,7 @@ function PickNumberMarker({
       let textWidth = 0
 
       for (const item of labels) {
-        context.font = `${item.bold ? 'bold ' : ''}${fontSize}px Arial`
+        context.font = `${item.bold ? 'bold ' : ''}${item.fontSize}px Arial`
         textWidth += context.measureText(item.text).width
       }
 
@@ -483,6 +483,64 @@ export function WarehouseScene({
     return { outline, centre }
   }, [routeGeometry])
 
+  // Draw a branch from each aisle waypoint to the ground position beneath its bin.
+  const routeBranchLines = useMemo(() => {
+    if (!selectedOrder) return []
+
+    return selectedOrder.stops.flatMap((stop) => {
+      const binCode = stop.binCode.trim()
+      const bin = warehouse.boxes.bins.find((item) => item.id === binCode)
+
+      if (!bin) return []
+
+      const geometry = new LineGeometry()
+
+      geometry.setPositions([
+        stop.point.x,
+        ROUTE_HEIGHT,
+        stop.point.y,
+        bin.position[0],
+        ROUTE_HEIGHT,
+        bin.position[2],
+      ])
+
+      const outline = new Line2(
+        geometry,
+        new LineMaterial({
+          color: '#ffffff',
+          linewidth: 12,
+          worldUnits: false,
+          depthTest: false,
+        }),
+      )
+
+      const centre = new Line2(
+        geometry,
+        new LineMaterial({
+          color: '#2563eb',
+          linewidth: 7,
+          worldUnits: false,
+          depthTest: false,
+        }),
+      )
+
+      outline.renderOrder = 1
+      centre.renderOrder = 2
+
+      return [{ outline, centre }]
+    })
+  }, [selectedOrder, warehouse.boxes.bins])
+
+  useEffect(() => {
+    return () => {
+      for (const branch of routeBranchLines) {
+        branch.outline.geometry.dispose()
+        branch.outline.material.dispose()
+        branch.centre.material.dispose()
+      }
+    }
+  }, [routeBranchLines])
+
   useEffect(() => {
     return () => {
       if (!routeLines) return // If route lines are not designed, dispose of material.
@@ -564,14 +622,10 @@ export function WarehouseScene({
     >()
 
     if (!selectedOrder) return []
+    if (relativeZoom < 1.2) return []
 
     const processedBins = new Set<string>()
-
-    const markerScale = Math.min(
-      4,
-      Math.max(0.75, Math.pow(1.75 / relativeZoom, 2.5)),
-    )
-
+    const markerScale = getPickMarkerScale(relativeZoom)
     const markerRadius = (46 / 220) * (2.93 * markerScale)
 
     for (const stop of selectedOrder.stops) {
@@ -683,6 +737,13 @@ export function WarehouseScene({
             <primitive object={routeLines.centre} />
           </>
         )}
+
+        {routeBranchLines.map((branch, index) => (
+          <group key={`route-branch-${index}`}>
+            <primitive object={branch.outline} />
+            <primitive object={branch.centre} />
+          </group>
+        ))}
         {markerConnectorGroups.map((group) => (
           <PickMarkerRackConnector
             key={group.rackId}
@@ -692,50 +753,59 @@ export function WarehouseScene({
           />
         ))}
 
-        {selectedOrder?.stops.map((stop, index) => {
-          const binCode = stop.binCode.trim()
-
-          const bin = warehouse.boxes.bins.find((item) => item.id === binCode)
-
-          if (!bin) return null
-
-          const rackId = bin.id.replace(/-\d+-\d+$/, '')
-          const rackTop = rackTopById.get(rackId)
-
-          if (rackTop === undefined) return null
-
-          const markerY = rackTop + 5.5
-          const markerOffset = markerOffsetsByBin.get(binCode) ?? 0
-
-          const markerPosition: [number, number, number] = [
-            bin.position[0] + markerOffset,
-            markerY,
-            bin.position[2],
-          ]
-
-          return (
-            <group key={`${binCode}-${index}`}>
-              <PickNumberMarker
-                position={markerPosition}
-                numbers={productNumbersByBin.get(binCode) ?? []}
-                binCode={binCode}
-                level={bin.level ?? 0}
-                quantity={productQuantityByBin.get(binCode) ?? 0}
-                selected={(productNumbersByBin.get(binCode) ?? []).some(
-                  (number) => selectedPickIndices.includes(number - 1),
-                )}
-                relativeZoom={relativeZoom}
-                onClick={() => {
-                  const indices = (productNumbersByBin.get(binCode) ?? []).map(
-                    (number) => number - 1,
-                  )
-
-                  onSelectPickIndices(indices)
-                }}
-              />
-            </group>
+        {selectedOrder?.stops
+          .filter(
+            (stop, index, stops) =>
+              stops.findIndex(
+                (item) => item.binCode.trim() === stop.binCode.trim(),
+              ) === index,
           )
-        })}
+          .map((stop, index) => {
+            const binCode = stop.binCode.trim()
+
+            const bin = warehouse.boxes.bins.find((item) => item.id === binCode)
+
+            if (!bin) return null
+
+            const rackId = bin.id.replace(/-\d+-\d+$/, '')
+            const rackTop = rackTopById.get(rackId)
+
+            if (rackTop === undefined) return null
+
+            const markerY = rackTop + 5.5
+            const markerOffset = markerOffsetsByBin.get(binCode) ?? 0
+
+            const markerPosition: [number, number, number] = [
+              bin.position[0] + markerOffset,
+              markerY,
+              bin.position[2],
+            ]
+
+            return (
+              <group key={`${binCode}-${index}`}>
+                <PickNumberMarker
+                  position={markerPosition}
+                  numbers={productNumbersByBin.get(binCode) ?? []}
+                  binCode={binCode}
+                  level={bin.level ?? 0}
+                  quantity={productQuantityByBin.get(binCode) ?? 0}
+                  selected={(productNumbersByBin.get(binCode) ?? []).some(
+                    (number) => selectedPickIndices.includes(number - 1),
+                  )}
+                  relativeZoom={relativeZoom}
+                  onClick={() => {
+                    const indices = (
+                      productNumbersByBin.get(binCode) ?? []
+                    ).map((number) => number - 1)
+
+                    onSelectPickIndices(indices)
+                  }}
+                  showBinLabel={relativeZoom >= 1.15}
+                  showDetails={relativeZoom >= 1.65}
+                />
+              </group>
+            )
+          })}
         {mapLayers.rackLabels && (
           <RowLabelTracker
             labels={warehouse.rowLabels}
