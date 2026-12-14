@@ -1,19 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { maxLevels } from '../scene/floorPlan.ts'
 import { LevelFilter } from '../features/LevelFilter.tsx'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
+import { SideTabs, type SideTab } from './SideTabs.tsx'
 import { getTodayDate, OrdersPanel, type PlannedOrder } from './OrdersPanel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
-import { PickingTimeSummary } from '../features/scenarios/PickingTimeSummary.tsx'
 import { ScenarioPanel } from '../features/scenarios/ScenarioPanel.tsx'
+import { binEditView } from '../features/scenarios/binEditView.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { ViewSwitch, type View } from '../features/warehouseView/ViewSwitch.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
 import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
-import { usePickingTimes } from '../state/usePickingTimes.ts'
+import { usePlacementStock } from '../state/usePlacementStock.ts'
 import { useScenarios } from '../state/useScenarios.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
 import {
@@ -51,7 +52,6 @@ export function DashboardLayout() {
   const [selectedDate, setSelectedDate] = useState(getTodayDate)
 
   const scenarios = useScenarios(layout != null)
-  const pickingTimes = usePickingTimes(scenarios.detail)
   const [selectedOrder, setSelectedOrder] = useState<PlannedOrder | null>(null)
 
   const itemsImport = useFileImport(async (file) => {
@@ -78,6 +78,20 @@ export function DashboardLayout() {
   }
 
   const binTypes = scenarios.detail?.types ?? importedTypes
+
+  const [sideTab, setSideTab] = useState<SideTab>('orders')
+  const [orderCount, setOrderCount] = useState<number | null>(null)
+  const handleOrderCount = useCallback(
+    (count: number) => setOrderCount(count),
+    [],
+  )
+  const stock = usePlacementStock(scenarios.detail?.placement ?? null)
+  const binEdit = binEditView(scenarios, stock)
+
+  function handleEditingChange(on: boolean) {
+    scenarios.setEditing(on)
+    if (on) setSideTab('scenario')
+  }
 
   function handleSelectOrder(order: PlannedOrder) {
     setSelectedOrder((current) =>
@@ -188,73 +202,58 @@ export function DashboardLayout() {
                 levelLimit={levelLimit}
                 date={selectedDate}
                 onBinClick={scenarios.clickBin}
-                sourceBinCodes={[
-                  ...new Set(scenarios.sources.map((source) => source.binCode)),
-                ]}
-                targetBinCode={scenarios.target?.binCode ?? null}
                 placement={scenarios.detail?.placement ?? null}
-                popupLocked={Boolean(
-                  scenarios.sources.length ||
-                  scenarios.target ||
-                  scenarios.pendingBin,
-                )}
+                editing={scenarios.editing}
+                markers={binEdit.markers}
+                popup={binEdit.popup}
+                overlay={binEdit.overlay}
+                fade={binEdit.fade}
               />
             </div>
           </Panel>
-          <div className="flex min-h-0 flex-col gap-4 sm:gap-6 lg:overflow-y-auto lg:pr-1">
-            <Panel
-              title="Orders"
-              description="View warehouse orders and their products."
-              className="max-h-[36rem] shrink-0"
+          <section className="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <SideTabs
+              value={sideTab}
+              orderCount={orderCount}
+              onChange={setSideTab}
+            />
+            <div
+              role="tabpanel"
+              id="side-panel-orders"
+              aria-labelledby="side-tab-orders"
+              hidden={sideTab !== 'orders'}
+              className="flex min-h-0 flex-1 flex-col"
             >
               <OrdersPanel
                 selectedDate={selectedDate}
                 onSelectDate={setSelectedDate}
                 selectedOrderId={selectedOrder?.orderId ?? null}
                 onSelectOrder={handleSelectOrder}
-                onImportComplete={pickingTimes.reloadDays}
+                onOrderCountChange={handleOrderCount}
                 scenario={scenarios.detail}
               />
-            </Panel>
-            <Panel
-              title="Scenario"
-              description="Picking time, moves and items of the selected scenario."
-              className="shrink-0"
+            </div>
+            <div
+              role="tabpanel"
+              id="side-panel-scenario"
+              aria-labelledby="side-tab-scenario"
+              hidden={sideTab !== 'scenario'}
+              className="flex min-h-0 flex-1 flex-col"
             >
               <ScenarioPanel
                 layoutReady={layout != null}
                 detail={scenarios.detail}
-                pickingTime={
-                  scenarios.detail && (
-                    <PickingTimeSummary
-                      isBaseline={scenarios.detail.scenario.isBaseline}
-                      days={pickingTimes.days}
-                      day={pickingTimes.day}
-                      onDayChange={pickingTimes.setDay}
-                      times={pickingTimes.times}
-                      recalculating={pickingTimes.recalculating}
-                      error={pickingTimes.error}
-                    />
-                  )
-                }
-                sources={scenarios.sources}
-                target={scenarios.target}
-                pendingBin={scenarios.pendingBin}
-                mode={scenarios.mode}
+                canEdit={scenarios.canEdit}
+                editing={scenarios.editing}
+                source={scenarios.source}
+                lastMove={scenarios.lastMove}
                 busy={scenarios.busy}
-                onUndo={() => void scenarios.undo()}
-                onPickRow={scenarios.pickRow}
-                onPickTargetBin={scenarios.pickTargetBin}
-                onConfirmMove={() => void scenarios.confirmMove()}
-                onClearSelection={scenarios.clearSelection}
-                onClearTarget={scenarios.clearTarget}
-                onClearPendingBin={scenarios.clearPendingBin}
-                onCancelPendingBin={scenarios.cancelPendingBin}
-                onPickAllPendingBin={scenarios.pickAllPendingBin}
-                onChangeMode={scenarios.changeMode}
+                onEditingChange={handleEditingChange}
+                onRevert={(change) => void scenarios.revertChange(change)}
+                onPickItem={scenarios.pickItem}
               />
-            </Panel>
-          </div>
+            </div>
+          </section>
         </main>
       </div>
     </ProductColoursContext>

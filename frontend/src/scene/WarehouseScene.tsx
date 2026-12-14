@@ -1,7 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, type ThreeEvent } from '@react-three/fiber'
-import { BoxGeometry, EdgesGeometry } from 'three'
+import { BoxGeometry, Color, EdgesGeometry } from 'three'
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
+import {
+  BinOverlay,
+  OverlayTracker,
+  useOverlay,
+  type BinMarker,
+} from './BinOverlay.tsx'
 import { CameraController, DetailTracker } from './CameraController.tsx'
 import { DetailSwitch, type DetailMode } from './DetailSwitch.tsx'
 import { Floor } from './Floor.tsx'
@@ -34,14 +40,16 @@ interface Props {
   /** Highest level drawn; null draws all */
   levelLimit: number | null
   onBinClick?: (binCode: string) => void
-  sourceBinCodes?: string[]
-  targetBinCode?: string | null
   placement?: PlacementEntry[] | null
-  popupLocked?: boolean
+  editing?: boolean
+  markers?: BinMarker[]
+  popup?: { binCode: string; content: ReactNode } | null
+  overlay?: ReactNode
+  fade?: boolean
 }
 
-const SOURCE_COLOUR = '#2563eb'
-const TARGET_COLOUR = '#059669'
+const MARKER_COLOURS = { from: '#2563eb', to: '#059669' }
+const FADE = new Color('#eef2f7')
 
 export function WarehouseScene({
   warehouse,
@@ -49,11 +57,14 @@ export function WarehouseScene({
   mapLayers,
   levelLimit,
   onBinClick,
-  sourceBinCodes,
-  targetBinCode,
   placement,
-  popupLocked,
+  editing = false,
+  markers = [],
+  popup = null,
+  overlay,
+  fade = false,
 }: Props) {
+  const overlayRef = useOverlay()
   const controlsRef = useRef<MapControls>(null)
   const labelElements = useLabelElements()
   const [mode, setMode] = useState<DetailMode>('auto')
@@ -64,7 +75,7 @@ export function WarehouseScene({
     () => warehouse.boxes.bins.map((bin) => bin.id),
     [warehouse],
   )
-  const chosen = mode === 'auto' ? autoStep : mode
+  const chosen = editing ? 'bins' : mode === 'auto' ? autoStep : mode
   // A whole rack covers every level, so hiding levels shows the levels view instead.
   const detail = levelLimit !== null && chosen === 'racks' ? 'levels' : chosen
   const view = `${detail}-${levelLimit}`
@@ -78,12 +89,6 @@ export function WarehouseScene({
   // Switching view unmounts the hovered box without a pointer-out event, so drop hovers from another view.
   const hover = pointer?.view === view ? pointer : null
 
-  const wasLocked = useRef(Boolean(popupLocked))
-  useEffect(() => {
-    if (wasLocked.current && !popupLocked) setSelected(null)
-    wasLocked.current = Boolean(popupLocked)
-  }, [popupLocked])
-
   const onHover = useCallback(
     (box: Box | null, e?: ThreeEvent<PointerEvent>) => {
       setPointer(
@@ -95,20 +100,37 @@ export function WarehouseScene({
     [view],
   )
 
-  const sourceSet = useMemo(
-    () => new Set(sourceBinCodes ?? []),
-    [sourceBinCodes],
+  const binBoxes = useMemo(
+    () => new Map(warehouse.boxes.bins.map((box) => [box.id, box])),
+    [warehouse],
   )
 
-  const colorOf = useCallback(
-    (id: string) =>
-      sourceSet.has(id)
-        ? SOURCE_COLOUR
-        : id === targetBinCode
-          ? TARGET_COLOUR
-          : (colors?.get(id) ?? NEUTRAL),
-    [colors, sourceSet, targetBinCode],
-  )
+  const markerKey = markers
+    .map((marker) => `${marker.tone}:${marker.binCode}`)
+    .join(',')
+  const colorOf = useMemo(() => {
+    const tones = new Map(
+      markerKey
+        .split(',')
+        .filter(Boolean)
+        .map((entry) => {
+          const [tone, binCode] = entry.split(':')
+          return [binCode, tone === 'from' ? 'from' : 'to'] as const
+        }),
+    )
+    return (id: string) => {
+      const tone = tones.get(id)
+      if (tone) return MARKER_COLOURS[tone]
+      const colour = colors?.get(id) ?? NEUTRAL
+      return fade ? new Color(colour).lerp(FADE, 0.7) : colour
+    }
+  }, [colors, markerKey, fade])
+
+  const placedMarkers = markers.flatMap((marker) => {
+    const box = binBoxes.get(marker.binCode)
+    return box ? [{ ...marker, box }] : []
+  })
+  const popupBox = popup ? binBoxes.get(popup.binCode) : undefined
 
   if (!HAS_WEBGL2) {
     return (
@@ -125,9 +147,7 @@ export function WarehouseScene({
         orthographic
         frameloop="demand"
         // A still click on the floor or background, not a drag, closes the popup
-        onPointerMissed={() => {
-          if (!popupLocked) setSelected(null)
-        }}
+        onPointerMissed={() => setSelected(null)}
       >
         <ambientLight intensity={1.3} />
         <directionalLight position={[-12, 30, 18]} intensity={1.5} />
@@ -150,14 +170,9 @@ export function WarehouseScene({
           colorOf={colorOf}
           onHover={onHover}
           onSelect={(box) => {
-            if (detail === 'bins' && onBinClick && sourceSet.has(box.id)) return
-            setSelected({ id: box.id, detail })
+            if (editing) onBinClick?.(box.id)
+            else setSelected({ id: box.id, detail })
           }}
-          onPick={
-            detail === 'bins' && onBinClick
-              ? (box) => onBinClick(box.id)
-              : undefined
-          }
         />
         {hover && (
           <lineSegments
@@ -168,6 +183,7 @@ export function WarehouseScene({
             <lineBasicMaterial color="#0b1020" depthTest={false} />
           </lineSegments>
         )}
+        <OverlayTracker onFrame={overlayRef.onFrame} />
       </Canvas>
 
       {mapLayers.rackLabels && (
@@ -175,7 +191,7 @@ export function WarehouseScene({
       )}
       <DetailSwitch mode={mode} detail={detail} onChange={setMode} />
       <ZoomControls controlsRef={controlsRef} />
-      {selected && (
+      {selected && !editing && (
         <LocationPopup
           // A new location mounts a new popup, which loads its contents once
           key={`${selected.detail}:${selected.id}`}
@@ -196,8 +212,18 @@ export function WarehouseScene({
           {hover.box.id}
         </div>
       )}
+      <BinOverlay
+        overlay={overlayRef}
+        markers={placedMarkers}
+        popup={
+          popup && popupBox ? { box: popupBox, content: popup.content } : null
+        }
+      />
+      {overlay}
       <p className="pointer-events-none absolute bottom-2.5 left-3 text-xs text-slate-500">
-        Drag to move | right-drag to rotate | scroll to zoom
+        {editing
+          ? 'Click a bin to pick it · click another bin to drop it · scroll to zoom'
+          : 'Drag to move | right-drag to rotate | scroll to zoom'}
       </p>
     </div>
   )

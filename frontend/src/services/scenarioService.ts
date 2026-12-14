@@ -35,23 +35,6 @@ export interface ScenarioDetail {
   types: BinTypes
 }
 
-export interface PickTimeTotals {
-  totalS: number
-  driveS: number
-  levelS: number
-  handlingS: number
-  dockS: number
-  lengthM: number
-}
-
-export interface ScenarioPickingTimes {
-  date: string
-  orderCount: number
-  changedOrderCount: number
-  scenario: PickTimeTotals
-  baseline: PickTimeTotals
-}
-
 export function getScenarios(): Promise<{ scenarios: ScenarioInfo[] }> {
   return apiGet('/scenarios')
 }
@@ -79,13 +62,4 @@ export function moveItems(
 
 export function undoMove(scenarioId: number): Promise<ScenarioDetail> {
   return apiPost(`/scenarios/${scenarioId}/undo`, {})
-}
-
-export function getPickingTimes(
-  scenarioId: number,
-  date: string,
-): Promise<ScenarioPickingTimes> {
-  return apiGet(
-    `/scenarios/${scenarioId}/picking-times?date=${encodeURIComponent(date)}`,
-  )
 }

@@ -19,7 +19,6 @@ interface Props {
   colorOf?: (id: string) => ColorRepresentation
   onHover: (box: Box | null, event?: ThreeEvent<PointerEvent>) => void
   onSelect: (box: Box) => void
-  onPick?: (box: Box) => void
 }
 
 // All boxes of one detail level as a single instanced mesh plus one merged outline, so ~2k locations stay at 2 draw calls.
@@ -28,7 +27,6 @@ export function Racks3D({
   colorOf = neutral,
   onHover,
   onSelect,
-  onPick,
 }: Props) {
   const ref = useRef<InstancedMesh>(null)
   const outline = useMemo(() => outlineGeometry(boxes), [boxes])
@@ -66,7 +64,6 @@ export function Racks3D({
           // A drag to pan or rotate also ends in a click; only a still click selects.
           if (e.delta > 4 || e.instanceId === undefined) return
           onSelect(boxes[e.instanceId])
-          onPick?.(boxes[e.instanceId])
         }}
       >
         <boxGeometry />

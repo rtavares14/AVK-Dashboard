@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useProductColours } from '../../state/productColours.ts'
 import { WarehouseScene } from '../../scene/WarehouseScene.tsx'
 import { parseLayout } from '../../scene/floorPlan.ts'
+import type { BinMarker } from '../../scene/BinOverlay.tsx'
 import type { MapLayersState } from '../MapLayers.tsx'
 import type { LayoutFile } from '../../services/layoutService.ts'
 import type { PlacementEntry } from '../../services/scenarioService.ts'
@@ -22,10 +23,12 @@ interface Props {
   levelLimit: number | null
   date: string
   onBinClick?: (binCode: string) => void
-  sourceBinCodes?: string[]
-  targetBinCode?: string | null
   placement?: PlacementEntry[] | null
-  popupLocked?: boolean
+  editing?: boolean
+  markers?: BinMarker[]
+  popup?: { binCode: string; content: ReactNode } | null
+  overlay?: ReactNode
+  fade?: boolean
 }
 
 export function WarehouseView({
@@ -37,10 +40,12 @@ export function WarehouseView({
   levelLimit,
   date,
   onBinClick,
-  sourceBinCodes,
-  targetBinCode,
   placement,
-  popupLocked,
+  editing,
+  markers,
+  popup,
+  overlay,
+  fade,
 }: Props) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
@@ -70,10 +75,12 @@ export function WarehouseView({
         mapLayers={mapLayers}
         levelLimit={levelLimit}
         onBinClick={onBinClick}
-        sourceBinCodes={sourceBinCodes}
-        targetBinCode={targetBinCode}
         placement={placement}
-        popupLocked={popupLocked}
+        editing={editing}
+        markers={markers}
+        popup={popup}
+        overlay={overlay}
+        fade={fade}
       />
     )
   if (layout === undefined) return null

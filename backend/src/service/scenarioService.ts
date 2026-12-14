@@ -20,6 +20,8 @@ import {
   type ScenarioMoveRow,
 } from '../datalayer/scenarioStore.ts'
 
+export const SCENARIO_NAME_MAX_LENGTH = 30
+
 export class ScenarioError extends Error {
   readonly status: number
   readonly issues: { path: string; message: string }[]
@@ -193,6 +195,13 @@ export function createScenario(input: {
     throw new ScenarioError(400, 'The scenario needs a name.', [
       { path: 'name', message: 'is empty' },
     ])
+  }
+  if (name.length > SCENARIO_NAME_MAX_LENGTH) {
+    throw new ScenarioError(
+      400,
+      `The scenario name can be at most ${SCENARIO_NAME_MAX_LENGTH} characters.`,
+      [{ path: 'name', message: 'is too long' }],
+    )
   }
   if (name === BASELINE_NAME) {
     throw new ScenarioError(409, `"${BASELINE_NAME}" is a reserved name.`)

@@ -2,6 +2,10 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { ScenarioInfo } from '../../services/scenarioService.ts'
 
+export const SCENARIO_NAME_MAX_LENGTH = 30
+
+const NAME = 'max-w-48 truncate'
+
 const BUTTON =
   'inline-flex h-10 shrink-0 items-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50'
 
@@ -51,18 +55,20 @@ export function ScenarioTabs({
           <span
             key={scenario.id}
             aria-current="page"
+            title={scenario.name}
             className="inline-flex h-10 shrink-0 items-center rounded-lg bg-blue-900 px-4 text-sm font-semibold text-white"
           >
-            {scenario.name}
+            <span className={NAME}>{scenario.name}</span>
           </span>
         ) : (
           <button
             key={scenario.id}
             type="button"
             onClick={() => onSelect(scenario.id)}
+            title={scenario.name}
             className={`${BUTTON} text-blue-900 hover:bg-slate-50`}
           >
-            {scenario.name}
+            <span className={NAME}>{scenario.name}</span>
           </button>
         ),
       )}
@@ -77,19 +83,29 @@ export function ScenarioTabs({
             placeholder="Scenario name"
             // oxlint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
-            maxLength={80}
+            maxLength={SCENARIO_NAME_MAX_LENGTH}
             value={name}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Escape') close()
             }}
-            className="h-10 w-44 rounded-lg border border-slate-300 px-3 text-sm focus:outline-2 focus:outline-blue-600"
+            className="h-10 w-72 rounded-lg border border-slate-300 pr-14 pl-3 text-sm focus:outline-2 focus:outline-blue-600"
           />
+          <span
+            aria-live="polite"
+            className={`-ml-14 w-12 shrink-0 text-right text-xs tabular-nums ${
+              name.length >= SCENARIO_NAME_MAX_LENGTH
+                ? 'font-semibold text-amber-700'
+                : 'text-slate-400'
+            }`}
+          >
+            {name.length}/{SCENARIO_NAME_MAX_LENGTH}
+          </span>
           <select
             aria-label="Copy from"
             value={source ?? ''}
             onChange={(event) => setCopyFrom(Number(event.target.value))}
-            className="h-10 rounded-lg border border-slate-300 bg-white px-2 text-sm"
+            className="h-10 max-w-56 truncate rounded-lg border border-slate-300 bg-white px-2 text-sm"
           >
             {scenarios.map((scenario) => (
               <option key={scenario.id} value={scenario.id}>

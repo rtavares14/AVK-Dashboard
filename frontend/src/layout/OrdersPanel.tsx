@@ -29,6 +29,7 @@ interface Stop {
 }
 
 interface PickTime {
+  totalS: number
   levelS: number
   handlingS: number
   dockS: number
@@ -131,6 +132,7 @@ function isPickTime(value: unknown): value is PickTime {
   if (!isRecord(value)) return false
 
   return (
+    typeof value.totalS === 'number' &&
     typeof value.levelS === 'number' &&
     typeof value.handlingS === 'number' &&
     typeof value.dockS === 'number'
@@ -197,6 +199,34 @@ function formatDuration(seconds: number): string {
   if (minutes === 0) return `${remainingSeconds}s`
 
   return `${minutes}m ${remainingSeconds}s`
+}
+
+const SAME_S = 0.5
+
+interface Baseline {
+  byOrder: Record<number, number>
+}
+
+function formatDifference(differenceS: number): string {
+  return `${differenceS > 0 ? '+' : '−'}${formatDuration(Math.abs(differenceS))}`
+}
+
+function TimeDifference({ differenceS }: { differenceS: number }) {
+  if (Math.abs(differenceS) < SAME_S) return null
+  const slower = differenceS > 0
+
+  return (
+    <span
+      title={`${formatDuration(Math.abs(differenceS))} ${slower ? 'slower' : 'faster'} than Current setup`}
+      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ring-1 ${
+        slower
+          ? 'bg-rose-50 text-rose-700 ring-rose-200'
+          : 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+      }`}
+    >
+      {formatDifference(differenceS)}
+    </span>
+  )
 }
 
 function formatDate(date: string): string {
@@ -290,6 +320,7 @@ export function OrdersPanel({
   selectedOrderId,
   onSelectOrder,
   onImportComplete,
+  onOrderCountChange,
   scenario,
 }: {
   selectedDate: string
@@ -297,6 +328,7 @@ export function OrdersPanel({
   selectedOrderId: number | null
   onSelectOrder: (order: PlannedOrder) => void
   onImportComplete?: () => void
+  onOrderCountChange?: (count: number) => void
   scenario: ScenarioDetail | null
 }) {
   const colours = useProductColours()
@@ -307,15 +339,33 @@ export function OrdersPanel({
   const [message, setMessage] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [orderTimes, setOrderTimes] = useState<Record<number, OrderTimes>>({})
+  const [baseline, setBaseline] = useState<Baseline | null>(null)
+
+  useEffect(() => {
+    onOrderCountChange?.(orders.length)
+  }, [orders.length, onOrderCountChange])
 
   const fetchOrders = useCallback(
     async (date: string, isCurrent: () => boolean) => {
       const scenarioId =
         scenario && !scenario.scenario.isBaseline ? scenario.scenario.id : null
-      const result = await loadOrdersFromApi(date, scenarioId)
+      const [result, baselineResult] = await Promise.all([
+        loadOrdersFromApi(date, scenarioId),
+        scenarioId === null ? null : loadOrdersFromApi(date, null),
+      ])
       if (!isCurrent()) return
 
       setOrders(result.orders)
+      setBaseline(
+        baselineResult && {
+          byOrder: Object.fromEntries(
+            baselineResult.orders.map((order) => [
+              order.orderId,
+              order.pickTime.totalS,
+            ]),
+          ),
+        },
+      )
       setLoadedDate(date)
 
       const times = await Promise.all(
@@ -365,6 +415,7 @@ export function OrdersPanel({
         if (!cancelled) {
           setOrders([])
           setOrderTimes({})
+          setBaseline(null)
           setLoadedDate(null)
           setMessage(
             error instanceof Error
@@ -525,10 +576,20 @@ export function OrdersPanel({
                     </span>
                   </div>
 
-                  <span className="shrink-0 text-sm font-bold text-slate-800">
-                    {orderTimes[order.orderId]
-                      ? formatDuration(orderTimes[order.orderId].totalTimeS)
-                      : 'Calculating...'}
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {baseline && order.orderId in baseline.byOrder && (
+                      <TimeDifference
+                        differenceS={
+                          order.pickTime.totalS -
+                          baseline.byOrder[order.orderId]
+                        }
+                      />
+                    )}
+                    <span className="text-sm font-bold text-slate-800">
+                      {orderTimes[order.orderId]
+                        ? formatDuration(orderTimes[order.orderId].totalTimeS)
+                        : 'Calculating...'}
+                    </span>
                   </span>
                 </div>
 

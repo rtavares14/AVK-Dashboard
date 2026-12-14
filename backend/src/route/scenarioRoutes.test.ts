@@ -179,7 +179,7 @@ test('sees the stock of the baseline', async () => {
   expect(detail.changes).toEqual([])
 })
 
-test('rejects moves in "Current setup" and reserved or duplicate names', async () => {
+test('rejects moves in "Current setup" and reserved, too long or duplicate names', async () => {
   const baselineId = (await request('/')).body.scenarios[0].id
 
   expect(
@@ -194,6 +194,22 @@ test('rejects moves in "Current setup" and reserved or duplicate names', async (
       })
     ).status,
   ).toBe(409)
+  expect(
+    (
+      await request('/', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'x'.repeat(31) }),
+      })
+    ).status,
+  ).toBe(400)
+  expect(
+    (
+      await request('/', {
+        method: 'POST',
+        body: JSON.stringify({ name: `  ${'x'.repeat(30)}  ` }),
+      })
+    ).status,
+  ).toBe(201)
 })
 
 test('creates a scenario as a copy of "Current setup"', async () => {
