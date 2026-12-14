@@ -64,8 +64,12 @@ export function Racks3D({
   // Use the layout effect to showcase bins depending on if they are selected within the order or not.
   useLayoutEffect(() => {
     updateInstances(pickedRef.current, pickedBoxes, colorOf)
-    updateInstances(otherRef.current, otherBoxes, colorOf)
-  }, [pickedBoxes, otherBoxes, colorOf])
+    updateInstances(
+      otherRef.current,
+      otherBoxes,
+      hasPickedIds ? neutral : colorOf,
+    )
+  }, [pickedBoxes, otherBoxes, colorOf, hasPickedIds])
 
   const handlePointerMove = (e: ThreeEvent<PointerEvent>, group: Box[]) => {
     e.stopPropagation()
@@ -97,7 +101,7 @@ export function Racks3D({
           </instancedMesh>
 
           <lineSegments geometry={pickedOutline}>
-            <lineBasicMaterial color="#0d1430" transparent opacity={0.3} />
+            <lineBasicMaterial color="#0d1430" />
           </lineSegments>
         </>
       )}
@@ -115,8 +119,7 @@ export function Racks3D({
             {hasPickedIds ? (
               <meshLambertMaterial
                 transparent
-                opacity={0}
-                colorWrite={false}
+                opacity={0.12}
                 depthWrite={false}
               />
             ) : (
@@ -125,7 +128,11 @@ export function Racks3D({
           </instancedMesh>
 
           <lineSegments geometry={otherOutline}>
-            <lineBasicMaterial color="#475569" transparent opacity={0.45} />
+            <lineBasicMaterial
+              color="#8e9399"
+              transparent
+              opacity={hasPickedIds ? 0.06 : 0.45}
+            />
           </lineSegments>
         </>
       )}
