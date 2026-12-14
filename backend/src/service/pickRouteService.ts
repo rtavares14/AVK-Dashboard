@@ -25,6 +25,7 @@ interface PickTime {
   // Bins visited; bins the layout does not have are not counted
   binCount: number
   driveS: number
+  returnDriveS: number
   levelS: number
   handlingS: number
   dockS: number
@@ -62,10 +63,26 @@ function stopPoint(binCentre: Point, aisles: Segment[]): Point {
   )
 }
 
+function pathLength(path: Point[]): number {
+  let lengthM = 0
+  for (let index = 1; index < path.length; index++) {
+    lengthM += distance(path[index - 1], path[index])
+  }
+  return lengthM
+}
+
+export type Relocations = ReadonlyMap<string, string>
+
+export function relocationKey(itemNo: string, binCode: string) {
+  return `${itemNo}\u0000${binCode}`
+}
+
+const NO_RELOCATIONS: Relocations = new Map()
+
 // What every order of a day shares, so a day loads the layout once
 type PlanContext = ReturnType<typeof loadPlanContext>
 
-function loadPlanContext() {
+export function loadPlanContext(relocations: Relocations = NO_RELOCATIONS) {
   const layout = findCurrentLayout()
   if (!layout) throw new Error('No layout has been imported yet.')
 
@@ -85,21 +102,39 @@ function loadPlanContext() {
     .map((aisle) => closestPoint(dock, aisle))
     .reduce((a, b) => (distance(dock, a) <= distance(dock, b) ? a : b))
   const settings = findSettings()
-  return { aisles, racks, bins, positionCounts, dock, dockOnAisle, settings }
+  return {
+    aisles,
+    racks,
+    bins,
+    positionCounts,
+    dock,
+    dockOnAisle,
+    settings,
+    relocations,
+  }
 }
 
-// The route of one order in the current layout
 export function planOrderRoute(
   orderId: number,
   strategy: PickSequenceStrategy = byBinCode,
   context: PlanContext = loadPlanContext(),
 ): Route {
-  const { aisles, racks, bins, positionCounts, dock, dockOnAisle, settings } =
-    context
+  const {
+    aisles,
+    racks,
+    bins,
+    positionCounts,
+    dock,
+    dockOnAisle,
+    settings,
+    relocations,
+  } = context
   // The different items of each bin; the same item on two lines is one pick
   const binItems = new Map<string, Set<string>>()
-  for (const { binCode, itemNo } of findOrderBinLines(orderId)) {
-    binItems.set(binCode, (binItems.get(binCode) ?? new Set()).add(itemNo))
+  for (const line of findOrderBinLines(orderId)) {
+    const binCode =
+      relocations.get(relocationKey(line.itemNo, line.binCode)) ?? line.binCode
+    binItems.set(binCode, (binItems.get(binCode) ?? new Set()).add(line.itemNo))
   }
 
   const stops: Stop[] = []
@@ -130,6 +165,7 @@ export function planOrderRoute(
     const pickTime = {
       binCount: 0,
       driveS: 0,
+      returnDriveS: 0,
       levelS: 0,
       handlingS: 0,
       dockS: 0,
@@ -149,26 +185,23 @@ export function planOrderRoute(
     ...sequence.map((stop) => stop.point),
     dockOnAisle,
   ]
-  const path = [dock, dockOnAisle]
-  for (let index = 1; index < waypoints.length; index++) {
-    path.push(
-      ...shortestPath(graph, waypoints[index - 1], waypoints[index]).slice(1),
-    )
-  }
-  path.push(dock)
+  const legs = waypoints
+    .slice(1)
+    .map((point, index) => shortestPath(graph, waypoints[index], point))
+  const path = [dock, dockOnAisle, ...legs.flatMap((leg) => leg.slice(1)), dock]
 
-  let lengthM = 0
-  for (let index = 1; index < path.length; index++) {
-    lengthM += distance(path[index - 1], path[index])
-  }
+  const lengthM = pathLength(path)
+  const returnLengthM = pathLength([...legs.at(-1)!, dock])
 
   // The dock counts once per order
   const driveS = lengthM / settings.forkliftSpeedMS
+  const returnDriveS = returnLengthM / settings.forkliftSpeedMS
   const handlingS = stops.reduce((sum, stop) => sum + stop.handlingS, 0)
   const dockS = settings.dockTimeS
   const pickTime = {
     binCount: stops.length,
     driveS,
+    returnDriveS,
     levelS,
     handlingS,
     dockS,
@@ -183,9 +216,11 @@ interface OrderRoute extends Route {
   orderNo: string | null
 }
 
-// The route and pick time of every order picked on `date` (YYYY-MM-DD)
-export function planDayRoutes(date: string) {
-  const context = loadPlanContext()
+export function planDayRoutes(
+  date: string,
+  relocations: Relocations = NO_RELOCATIONS,
+) {
+  const context = loadPlanContext(relocations)
   const orders: OrderRoute[] = findOrdersOnDate(date).map((order) => ({
     orderId: order.id,
     orderNo: order.orderNo,

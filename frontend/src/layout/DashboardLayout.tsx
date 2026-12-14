@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { maxLevels } from '../scene/floorPlan.ts'
 import { LevelFilter } from '../features/LevelFilter.tsx'
 import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
+import { SideTabs, type SideTab } from './SideTabs.tsx'
 import { getTodayDate, OrdersPanel, type PlannedOrder } from './OrdersPanel.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
+import { ScenarioPanel } from '../features/scenarios/ScenarioPanel.tsx'
+import { binEditView } from '../features/scenarios/binEditView.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
 import { ViewSwitch, type View } from '../features/warehouseView/ViewSwitch.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
 import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
 import { useFileImport } from '../state/useFileImport.ts'
+import { usePlacementStock } from '../state/usePlacementStock.ts'
+import { useScenarios } from '../state/useScenarios.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
 import {
   ProductTypeFilter,
@@ -24,7 +29,7 @@ import {
 import { MapLayers, type MapLayersState } from '../features/MapLayers.tsx'
 
 export function DashboardLayout() {
-  const { layout, error, importFile } = useWarehouseLayout()
+  const { layout, error, importFile: importLayoutFile } = useWarehouseLayout()
 
   const [view, setView] = useState<View>('3d')
 
@@ -46,25 +51,59 @@ export function DashboardLayout() {
   // The day of the orders list and the heat map
   const [selectedDate, setSelectedDate] = useState(getTodayDate)
 
+  const scenarios = useScenarios(layout != null)
   const [selectedOrder, setSelectedOrder] = useState<PlannedOrder | null>(null)
 
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
+    refreshImportedData()
     return `Imported ${itemCount} items from ${file.name}.`
   })
 
   const binsImport = useFileImport(async (file) => {
     const { stockCount, snapshotDate, skipped } = await importBins(file)
-
+    refreshImportedData()
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
   })
   const productColours = useLoadProductColours()
-  const [binTypes, setBinTypes] = useState<BinTypes | null>(null)
+  const [importedTypes, setImportedTypes] = useState<BinTypes | null>(null)
+  function loadImportedTypes() {
+    getBinTypes().then(setImportedTypes, () => setImportedTypes(null))
+  }
+  useEffect(loadImportedTypes, [])
 
-  // Any import can change the types; without them bins stay uncoloured.
-  useEffect(() => {
-    getBinTypes().then(setBinTypes, () => setBinTypes(null))
-  }, [layout, itemsImport.result, binsImport.result])
+  function refreshImportedData() {
+    loadImportedTypes()
+    void scenarios.refresh()
+  }
+
+  const binTypes = scenarios.detail?.types ?? importedTypes
+
+  const [sideTab, setSideTab] = useState<SideTab>('orders')
+  const [orderCount, setOrderCount] = useState<number | null>(null)
+  const handleOrderCount = useCallback(
+    (count: number) => setOrderCount(count),
+    [],
+  )
+  const stock = usePlacementStock(scenarios.detail?.placement ?? null)
+  const binEdit = binEditView(scenarios, stock)
+
+  function handleSelectScenario(id: number) {
+    scenarios.select(id)
+    const chosen = scenarios.scenarios?.find((scenario) => scenario.id === id)
+    if (chosen && !chosen.isBaseline) setSideTab('scenario')
+  }
+
+  async function handleCreateScenario(name: string, copyFrom?: number) {
+    const created = await scenarios.create(name, copyFrom)
+    if (created) setSideTab('scenario')
+    return created
+  }
+
+  function handleEditingChange(on: boolean) {
+    scenarios.setEditing(on)
+    if (on) setSideTab('scenario')
+  }
 
   function handleSelectOrder(order: PlannedOrder) {
     setSelectedOrder((current) =>
@@ -78,12 +117,19 @@ export function DashboardLayout() {
         <DashboardHeader />
 
         <div className="flex h-16 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-6">
-          <ScenarioTabs />
-
+          <ScenarioTabs
+            scenarios={scenarios.scenarios}
+            activeId={scenarios.active?.id ?? null}
+            busy={scenarios.busy}
+            onSelect={handleSelectScenario}
+            onCreate={handleCreateScenario}
+          />
           <ImportFileButton
             label="Import layout file"
             accept=".json,application/json"
-            onImport={(file) => void importFile(file)}
+            onImport={(file) =>
+              void importLayoutFile(file).then(refreshImportedData)
+            }
           />
 
           <ImportFileButton
@@ -124,7 +170,14 @@ export function DashboardLayout() {
               </p>
             ),
         )}
-
+        {scenarios.error && (
+          <p
+            role="alert"
+            className="max-h-40 overflow-y-auto border-b border-red-200 bg-red-50 px-6 py-3 text-sm whitespace-pre-line text-red-800"
+          >
+            {scenarios.error}
+          </p>
+        )}
         <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[264px_minmax(0,1fr)_344px]">
           <Panel
             title="Layers"
@@ -160,21 +213,59 @@ export function DashboardLayout() {
                 mapLayers={mapLayers}
                 levelLimit={levelLimit}
                 date={selectedDate}
+                onBinClick={scenarios.clickBin}
+                placement={scenarios.detail?.placement ?? null}
+                editing={scenarios.editing}
+                markers={binEdit.markers}
+                popup={binEdit.popup}
+                overlay={binEdit.overlay}
+                fade={binEdit.fade}
               />
             </div>
           </Panel>
-          <Panel
-            title="Orders"
-            description="View warehouse orders and their products."
-            className="min-h-0"
-          >
-            <OrdersPanel
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              selectedOrderId={selectedOrder?.orderId ?? null}
-              onSelectOrder={handleSelectOrder}
+          <section className="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <SideTabs
+              value={sideTab}
+              orderCount={orderCount}
+              onChange={setSideTab}
             />
-          </Panel>
+            <div
+              role="tabpanel"
+              id="side-panel-orders"
+              aria-labelledby="side-tab-orders"
+              hidden={sideTab !== 'orders'}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <OrdersPanel
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                selectedOrderId={selectedOrder?.orderId ?? null}
+                onSelectOrder={handleSelectOrder}
+                onOrderCountChange={handleOrderCount}
+                scenario={scenarios.detail}
+              />
+            </div>
+            <div
+              role="tabpanel"
+              id="side-panel-scenario"
+              aria-labelledby="side-tab-scenario"
+              hidden={sideTab !== 'scenario'}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <ScenarioPanel
+                layoutReady={layout != null}
+                detail={scenarios.detail}
+                canEdit={scenarios.canEdit}
+                editing={scenarios.editing}
+                source={scenarios.source}
+                lastMove={scenarios.lastMove}
+                busy={scenarios.busy}
+                onEditingChange={handleEditingChange}
+                onRevert={(change) => void scenarios.revertChange(change)}
+                onPickItem={scenarios.pickItem}
+              />
+            </div>
+          </section>
         </main>
       </div>
     </ProductColoursContext>

@@ -1,0 +1,1 @@
+ALTER TABLE `ScenarioMove` ADD `origin_bin_code` text;

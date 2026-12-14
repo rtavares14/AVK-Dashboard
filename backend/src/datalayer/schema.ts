@@ -178,17 +178,20 @@ export const orderLines = sqliteTable('OrderLine', {
 })
 
 // A named setup. "Current setup" is a row too, with is_baseline set.
-export const scenarios = sqliteTable('Scenario', {
-  id: integer('id').primaryKey(),
-  layoutId: integer('layout_id')
-    .notNull()
-    .references(() => layouts.id),
-  name: text('name').unique(),
-  isBaseline: integer('is_baseline', { mode: 'boolean' }),
-  createdAt: integer('created_at', { mode: 'timestamp' }),
-})
+export const scenarios = sqliteTable(
+  'Scenario',
+  {
+    id: integer('id').primaryKey(),
+    layoutId: integer('layout_id')
+      .notNull()
+      .references(() => layouts.id),
+    name: text('name'),
+    isBaseline: integer('is_baseline', { mode: 'boolean' }),
+    createdAt: integer('created_at', { mode: 'timestamp' }),
+  },
+  (table) => [unique().on(table.layoutId, table.name)],
+)
 
-// One product moved to another bin in a scenario. A swap is two moves.
 export const scenarioMoves = sqliteTable('ScenarioMove', {
   id: integer('id').primaryKey(),
   scenarioId: integer('scenario_id')
@@ -199,6 +202,8 @@ export const scenarioMoves = sqliteTable('ScenarioMove', {
     .references(() => items.itemNo),
   fromBinCode: text('from_bin_code'),
   toBinCode: text('to_bin_code'),
+  groupId: integer('group_id'),
+  originBinCode: text('origin_bin_code'),
 })
 
 // One row per uploaded file

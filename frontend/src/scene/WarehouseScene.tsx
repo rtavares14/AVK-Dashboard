@@ -1,7 +1,13 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, type ThreeEvent } from '@react-three/fiber'
-import { BoxGeometry, EdgesGeometry } from 'three'
+import { BoxGeometry, Color, EdgesGeometry } from 'three'
 import type { MapControls } from 'three/examples/jsm/controls/MapControls.js'
+import {
+  BinOverlay,
+  OverlayTracker,
+  useOverlay,
+  type BinMarker,
+} from './BinOverlay.tsx'
 import { CameraController, DetailTracker } from './CameraController.tsx'
 import { DetailSwitch, type DetailMode } from './DetailSwitch.tsx'
 import { Floor } from './Floor.tsx'
@@ -9,6 +15,7 @@ import { LocationPopup, type Location } from './LocationPopup.tsx'
 import { NEUTRAL, Racks3D } from './Racks3D.tsx'
 import { RowLabels, RowLabelTracker, useLabelElements } from './RowLabels.tsx'
 import { ZoomControls } from './ZoomControls.tsx'
+import type { PlacementEntry } from '../services/scenarioService.ts'
 import type { Box, Detail, Warehouse } from './floorPlan.ts'
 import type { MapLayersState } from '../features/MapLayers.tsx'
 
@@ -25,19 +32,39 @@ interface Hover {
   y: number
 }
 
-export function WarehouseScene({
-  warehouse,
-  colors,
-  mapLayers,
-  levelLimit,
-}: {
+interface Props {
   warehouse: Warehouse
   /** Colour per location ID; missing IDs stay neutral */
   colors: Map<string, string> | null
   mapLayers: MapLayersState
   /** Highest level drawn; null draws all */
   levelLimit: number | null
-}) {
+  onBinClick?: (binCode: string) => void
+  placement?: PlacementEntry[] | null
+  editing?: boolean
+  markers?: BinMarker[]
+  popup?: { binCode: string; content: ReactNode } | null
+  overlay?: ReactNode
+  fade?: boolean
+}
+
+const MARKER_COLOURS = { from: '#2563eb', to: '#059669' }
+const FADE = new Color('#eef2f7')
+
+export function WarehouseScene({
+  warehouse,
+  colors,
+  mapLayers,
+  levelLimit,
+  onBinClick,
+  placement,
+  editing = false,
+  markers = [],
+  popup = null,
+  overlay,
+  fade = false,
+}: Props) {
+  const overlayRef = useOverlay()
   const controlsRef = useRef<MapControls>(null)
   const labelElements = useLabelElements()
   const [mode, setMode] = useState<DetailMode>('auto')
@@ -48,7 +75,7 @@ export function WarehouseScene({
     () => warehouse.boxes.bins.map((bin) => bin.id),
     [warehouse],
   )
-  const chosen = mode === 'auto' ? autoStep : mode
+  const chosen = editing ? 'bins' : mode === 'auto' ? autoStep : mode
   // A whole rack covers every level, so hiding levels shows the levels view instead.
   const detail = levelLimit !== null && chosen === 'racks' ? 'levels' : chosen
   const view = `${detail}-${levelLimit}`
@@ -73,10 +100,36 @@ export function WarehouseScene({
     [view],
   )
 
-  const colorOf = useCallback(
-    (id: string) => colors?.get(id) ?? NEUTRAL,
-    [colors],
+  const binBoxes = useMemo(
+    () => new Map(warehouse.boxes.bins.map((box) => [box.id, box])),
+    [warehouse],
   )
+
+  const markerKey = markers
+    .map((marker) => `${marker.tone}:${marker.binCode}`)
+    .join(',')
+  const colorOf = useMemo(() => {
+    const tones = new Map(
+      markerKey
+        .split(',')
+        .filter(Boolean)
+        .map((entry) => {
+          const [tone, binCode] = entry.split(':')
+          return [binCode, tone === 'from' ? 'from' : 'to'] as const
+        }),
+    )
+    return (id: string) => {
+      const tone = tones.get(id)
+      if (tone) return MARKER_COLOURS[tone]
+      const colour = colors?.get(id) ?? NEUTRAL
+      return fade ? new Color(colour).lerp(FADE, 0.7) : colour
+    }
+  }, [colors, markerKey, fade])
+
+  const placedMarkers = markers.flatMap((marker) => {
+    const box = binBoxes.get(marker.binCode)
+    return box ? [{ ...marker, box }] : []
+  })
 
   if (!HAS_WEBGL2) {
     return (
@@ -115,7 +168,10 @@ export function WarehouseScene({
           boxes={boxes}
           colorOf={colorOf}
           onHover={onHover}
-          onSelect={(box) => setSelected({ id: box.id, detail })}
+          onSelect={(box) => {
+            if (editing) onBinClick?.(box.id)
+            else setSelected({ id: box.id, detail })
+          }}
         />
         {hover && (
           <lineSegments
@@ -126,6 +182,7 @@ export function WarehouseScene({
             <lineBasicMaterial color="#0b1020" depthTest={false} />
           </lineSegments>
         )}
+        <OverlayTracker onFrame={overlayRef.onFrame} />
       </Canvas>
 
       {mapLayers.rackLabels && (
@@ -133,12 +190,13 @@ export function WarehouseScene({
       )}
       <DetailSwitch mode={mode} detail={detail} onChange={setMode} />
       <ZoomControls controlsRef={controlsRef} />
-      {selected && (
+      {selected && !editing && (
         <LocationPopup
           // A new location mounts a new popup, which loads its contents once
           key={`${selected.detail}:${selected.id}`}
           location={selected}
           binIds={binIds}
+          placement={placement}
           onClose={() => setSelected(null)}
         />
       )}
@@ -153,8 +211,17 @@ export function WarehouseScene({
           {hover.box.id}
         </div>
       )}
+      <BinOverlay overlay={overlayRef} markers={placedMarkers} />
+      {popup && (
+        <div className="absolute right-3 bottom-8 z-10 max-h-[70%] w-80 overflow-y-auto rounded-xl bg-white text-sm text-slate-900 shadow-lg ring-1 ring-slate-200">
+          {popup.content}
+        </div>
+      )}
+      {overlay}
       <p className="pointer-events-none absolute bottom-2.5 left-3 text-xs text-slate-500">
-        Drag to move | right-drag to rotate | scroll to zoom
+        {editing
+          ? 'Click a bin to pick it · click another bin to drop it · scroll to zoom'
+          : 'Drag to move | right-drag to rotate | scroll to zoom'}
       </p>
     </div>
   )

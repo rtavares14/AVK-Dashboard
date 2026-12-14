@@ -1,0 +1,70 @@
+import { apiGet, apiPost } from './apiClient.ts'
+import type { BinTypes } from '../features/ProductTypeFilter.tsx'
+
+export interface ScenarioInfo {
+  id: number
+  name: string
+  isBaseline: boolean
+}
+
+export interface ScenarioMove {
+  id: number
+  groupId: number
+  itemNo: string
+  fromBinCode: string
+  toBinCode: string
+  applied: boolean
+}
+
+export interface PlacementEntry {
+  binCode: string
+  itemNo: string
+}
+
+export interface PlacementChange {
+  itemNo: string
+  fromBinCode: string
+  toBinCode: string
+}
+
+export interface ScenarioDetail {
+  scenario: ScenarioInfo
+  moves: ScenarioMove[]
+  placement: PlacementEntry[]
+  changes: PlacementChange[]
+  types: BinTypes
+}
+
+export function getScenarios(): Promise<{ scenarios: ScenarioInfo[] }> {
+  return apiGet('/scenarios')
+}
+
+export function createScenario(
+  name: string,
+  copyFrom?: number,
+): Promise<ScenarioDetail> {
+  return apiPost(
+    '/scenarios',
+    copyFrom === undefined ? { name } : { name, copyFrom },
+  )
+}
+
+export function getScenario(id: number): Promise<ScenarioDetail> {
+  return apiGet(`/scenarios/${id}`)
+}
+
+export function moveItems(
+  scenarioId: number,
+  moves: {
+    itemNo: string
+    fromBinCode: string
+    toBinCode: string
+    originBinCode?: string
+  }[],
+): Promise<ScenarioDetail> {
+  return apiPost(`/scenarios/${scenarioId}/moves`, { moves })
+}
+
+export function undoMove(scenarioId: number): Promise<ScenarioDetail> {
+  return apiPost(`/scenarios/${scenarioId}/undo`, {})
+}

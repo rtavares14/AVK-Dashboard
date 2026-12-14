@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { errorText } from '../services/apiClient.ts'
 import {
   useProductColours,
   type ProductColours,
 } from '../state/productColours.ts'
 import { getBinStock, type BinStock } from '../services/binService.ts'
+import type { PlacementEntry } from '../services/scenarioService.ts'
 import { binsIn, type Detail } from './floorPlan.ts'
 
 export interface Location {
@@ -17,6 +18,7 @@ interface Props {
   location: Location
   /** Every bin ID in the layout, so empty bins are listed too */
   binIds: string[]
+  placement?: PlacementEntry[] | null
   onClose: () => void
 }
 
@@ -25,10 +27,10 @@ type Contents =
   | { error: string }
 
 // The clicked rack, level or bin and what is stored in it.
-export function LocationPopup({ location, binIds, onClose }: Props) {
+export function LocationPopup({ location, binIds, placement, onClose }: Props) {
   const name = locationName(location)
   const bins = binsIn(location.id, location.detail, binIds)
-  const contents = useBinContents()
+  const contents = useBinContents(placement ?? null)
 
   return (
     <section
@@ -88,22 +90,25 @@ export function LocationPopup({ location, binIds, onClose }: Props) {
 }
 
 // shortcut: loads the whole snapshot (~3k rows) per popup, so it is never stale after an import; cache it if clicks feel slow
-function useBinContents() {
-  const [contents, setContents] = useState<Contents | null>(null)
+interface StockSnapshot {
+  snapshotDate: string | null
+  stock: BinStock[]
+}
+
+type LoadedStock = StockSnapshot | { error: string }
+
+function useBinContents(placement: PlacementEntry[] | null): Contents | null {
+  const [loaded, setLoaded] = useState<LoadedStock | null>(null)
 
   useEffect(() => {
     let current = true
     getBinStock().then(
-      ({ snapshotDate, stock }) => {
-        const byBin = new Map<string, BinStock[]>()
-        for (const row of stock) {
-          byBin.set(row.binCode, [...(byBin.get(row.binCode) ?? []), row])
-        }
-        if (current) setContents({ snapshotDate, byBin })
+      (result) => {
+        if (current) setLoaded(result)
       },
       (error: unknown) => {
         if (current) {
-          setContents({
+          setLoaded({
             error: `Could not load the bin contents. ${errorText(error)}`,
           })
         }
@@ -114,7 +119,28 @@ function useBinContents() {
     }
   }, [])
 
-  return contents
+  return useMemo(() => {
+    if (!loaded || 'error' in loaded) return loaded
+    return {
+      snapshotDate: loaded.snapshotDate,
+      byBin: groupByBin(loaded.stock, placement),
+    }
+  }, [loaded, placement])
+}
+
+export function groupByBin(
+  stock: BinStock[],
+  placement: PlacementEntry[] | null,
+): Map<string, BinStock[]> {
+  const byBin = new Map<string, BinStock[]>()
+  const aligned = placement !== null && placement.length === stock.length
+  stock.forEach((row, index) => {
+    const entry = aligned ? placement[index] : undefined
+    const binCode =
+      entry && entry.itemNo === row.itemNo ? entry.binCode : row.binCode
+    byBin.set(binCode, [...(byBin.get(binCode) ?? []), row])
+  })
+  return byBin
 }
 
 function Summary({

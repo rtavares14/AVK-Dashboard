@@ -1,9 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useProductColours } from '../../state/productColours.ts'
 import { WarehouseScene } from '../../scene/WarehouseScene.tsx'
 import { parseLayout } from '../../scene/floorPlan.ts'
+import type { BinMarker } from '../../scene/BinOverlay.tsx'
 import type { MapLayersState } from '../MapLayers.tsx'
 import type { LayoutFile } from '../../services/layoutService.ts'
+import type { PlacementEntry } from '../../services/scenarioService.ts'
 import {
   typeColors,
   type BinTypes,
@@ -12,7 +14,23 @@ import {
 import { HeatmapView } from '../heatmap/HeatmapView.tsx'
 import type { View } from './ViewSwitch.tsx'
 
-// undefined means the layout is still loading
+interface Props {
+  view: View
+  layout: LayoutFile | null | undefined
+  binTypes: BinTypes | null
+  productType: ProductTypeId | null
+  mapLayers: MapLayersState
+  levelLimit: number | null
+  date: string
+  onBinClick?: (binCode: string) => void
+  placement?: PlacementEntry[] | null
+  editing?: boolean
+  markers?: BinMarker[]
+  popup?: { binCode: string; content: ReactNode } | null
+  overlay?: ReactNode
+  fade?: boolean
+}
+
 export function WarehouseView({
   view,
   layout,
@@ -21,15 +39,14 @@ export function WarehouseView({
   mapLayers,
   levelLimit,
   date,
-}: {
-  view: View
-  layout: LayoutFile | null | undefined
-  binTypes: BinTypes | null
-  productType: ProductTypeId | null
-  mapLayers: MapLayersState
-  levelLimit: number | null
-  date: string
-}) {
+  onBinClick,
+  placement,
+  editing,
+  markers,
+  popup,
+  overlay,
+  fade,
+}: Props) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
     [layout],
@@ -57,12 +74,19 @@ export function WarehouseView({
         colors={colors}
         mapLayers={mapLayers}
         levelLimit={levelLimit}
+        onBinClick={onBinClick}
+        placement={placement}
+        editing={editing}
+        markers={markers}
+        popup={popup}
+        overlay={overlay}
+        fade={fade}
       />
     )
   if (layout === undefined) return null
   return (
     <p className="text-sm text-slate-500">
-      No layout has been imported yet. Use "Import layout file".
+      No layout has been imported yet. Use &quot;Import layout file&quot;.
     </p>
   )
 }
