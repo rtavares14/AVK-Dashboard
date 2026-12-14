@@ -3,7 +3,6 @@ import { findOrderProductsOnDate } from '../datalayer/orderStore.ts'
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
-import { planOrderRoute } from '../service/pickRouteService.ts'
 
 export function getOrders(req: Request, res: Response) {
   const date = req.query.date
@@ -64,43 +63,6 @@ export function getOrders(req: Request, res: Response) {
 }
 
 // Return the estimated times within the order
-export function getOrderTimes(req: Request, res: Response) {
-  const orderId = Number(req.params.orderId)
-
-  if (!Number.isInteger(orderId) || orderId <= 0) {
-    return res.status(400).json({
-      success: false,
-      message: 'Invalid order ID.',
-    })
-  }
-
-  try {
-    const route = planOrderRoute(orderId)
-
-    return res.json({
-      success: true,
-      message: 'Order times estimated successfully.',
-      data: {
-        orderId,
-        driveTimeS: route.pickTime.driveS,
-        pickingTimeS: route.pickTime.levelS + route.pickTime.handlingS,
-        returnTimeS: route.pickTime.dockS,
-        totalTimeS: route.pickTime.totalS,
-      },
-    })
-  } catch (error) {
-    console.error('Order time estimation error:', error)
-
-    return res.status(500).json({
-      success: false,
-      message:
-        error instanceof Error
-          ? error.message
-          : 'Failed to estimate order times.',
-    })
-  }
-}
-
 export async function uploadOrders(req: Request, res: Response) {
   const fileLabel = uploadedFileName(req) ?? 'the uploaded Picks file'
 
