@@ -237,43 +237,18 @@ function PickNumberMarker({
   )
 }
 
-function PickMarkerRackConnector({
-  markerPositions,
-  branchY,
-  stemEndY,
-}: {
-  markerPositions: [number, number, number][]
-  branchY: number
-  stemEndY: number
-}) {
-  const geometry = useMemo(() => {
-    const points: Vector3[] = []
-
-    const xs = markerPositions.map(([x]) => x)
-    const minX = Math.min(...xs)
-    const maxX = Math.max(...xs)
-    const centreX = (minX + maxX) / 2
-
-    const z =
-      markerPositions.reduce((sum, position) => sum + position[2], 0) /
-      markerPositions.length
-
-    // Individual vertical branches from each marker.
-    for (const [x, y] of markerPositions) {
-      points.push(new Vector3(x, y, z), new Vector3(x, branchY, z))
-    }
-
-    // One horizontal bar connecting all branches.
-    points.push(new Vector3(minX, branchY, z), new Vector3(maxX, branchY, z))
-
-    // One central stem descending towards the rack.
-    points.push(
-      new Vector3(centreX, branchY, z),
-      new Vector3(centreX, stemEndY, z),
-    )
-
-    return new BufferGeometry().setFromPoints(points)
-  }, [markerPositions, branchY, stemEndY])
+// Line from the bottom of a step marker down to the top of its bin.
+function PickMarkerConnector({ points }: { points: [number, number, number][] }) {
+  const geometry = useMemo(
+    () =>
+      // lineSegments wants point pairs, so repeat each inner point.
+      new BufferGeometry().setFromPoints(
+        points
+          .flatMap((p, i) => (i === 0 || i === points.length - 1 ? [p] : [p, p]))
+          .map((p) => new Vector3(...p)),
+      ),
+    [points],
+  )
 
   useEffect(() => {
     return () => geometry.dispose()
@@ -611,68 +586,40 @@ export function WarehouseScene({
     return offsets
   }, [selectedOrder, warehouse.boxes.bins])
 
-  const markerConnectorGroups = useMemo(() => {
-    const groups = new Map<
-      string,
-      {
-        markerPositions: [number, number, number][]
-        branchY: number
-        stemEndY: number
-      }
-    >()
-
+  // One connector per bin: down from its marker, across to the bin (markers on the same rack are offset), then down to the bin top.
+  const markerConnectors = useMemo(() => {
     if (!selectedOrder) return []
-    if (relativeZoom < 1.2) return []
 
-    const processedBins = new Set<string>()
     const markerScale = getPickMarkerScale(relativeZoom)
     const markerRadius = (46 / 220) * (2.93 * markerScale)
+    const seen = new Set<string>()
 
-    for (const stop of selectedOrder.stops) {
+    return selectedOrder.stops.flatMap((stop) => {
       const binCode = stop.binCode.trim()
-
-      if (processedBins.has(binCode)) continue
-      processedBins.add(binCode)
+      if (seen.has(binCode)) return []
+      seen.add(binCode)
 
       const bin = warehouse.boxes.bins.find((item) => item.id === binCode)
+      if (!bin) return []
 
-      if (!bin) continue
-
-      const rackId = bin.id.replace(/-\d+-\d+$/, '')
-      const rackTop = rackTopById.get(rackId)
-
-      if (rackTop === undefined) continue
+      const rackTop = rackTopById.get(bin.id.replace(/-\d+-\d+$/, ''))
+      if (rackTop === undefined) return []
 
       const markerY = rackTop + 5.5
       const branchY = markerY - markerRadius - 1.5
-      const markerOffset = markerOffsetsByBin.get(binCode) ?? 0
+      const markerX = bin.position[0] + (markerOffsetsByBin.get(binCode) ?? 0)
+      const [binX, binY, binZ] = bin.position
+      const binTop = binY + bin.size[1] / 2
 
-      // Start the connector at the bottom of the numbered circle.
-      const markerPosition: [number, number, number] = [
-        bin.position[0] + markerOffset,
-        markerY - markerRadius,
-        bin.position[2],
+      const points: [number, number, number][] = [
+        [markerX, markerY - markerRadius, binZ],
+        [markerX, branchY, binZ],
+        [binX, branchY, binZ],
+        [binX, binTop, binZ],
       ]
 
-      const existing = groups.get(rackId)
-
-      if (existing) {
-        existing.markerPositions.push(markerPosition)
-      } else {
-        groups.set(rackId, {
-          markerPositions: [markerPosition],
-          branchY,
-          stemEndY: rackTop,
-        })
-      }
-    }
-
-    return Array.from(groups.entries())
-      .filter(([, group]) => group.markerPositions.length > 1)
-      .map(([rackId, group]) => ({
-        rackId,
-        ...group,
-      }))
+      return [{ binCode, points }]
+    })
   }, [
     selectedOrder,
     warehouse.boxes.bins,
@@ -744,12 +691,10 @@ export function WarehouseScene({
             <primitive object={branch.centre} />
           </group>
         ))}
-        {markerConnectorGroups.map((group) => (
-          <PickMarkerRackConnector
-            key={group.rackId}
-            markerPositions={group.markerPositions}
-            branchY={group.branchY}
-            stemEndY={group.stemEndY}
+        {markerConnectors.map((connector) => (
+          <PickMarkerConnector
+            key={connector.binCode}
+            points={connector.points}
           />
         ))}
 
