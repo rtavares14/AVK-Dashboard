@@ -49,7 +49,6 @@ function getLogSource(): string {
     return `${fileName}:${match[2]}`
   }
   // If a file cannot be retrieved, return a file not found and send a message in console.
-  console.log(`A writeLog call has been sent from an unknown file: ${stack}`)
   return 'File not found'
 }
 
