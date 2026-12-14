@@ -48,10 +48,13 @@ function getLogSource(): string {
 
     return `${fileName}:${match[2]}`
   }
-
+  // If a file cannot be retrieved, return a file not found and send a message in console.
+  console.log(`A writeLog call has been sent from an unknown file: ${stack}`)
   return 'File not found'
 }
 
+// Format the log messages so they follow this template: [YYYY-MM-DD HH:MM:SS] [LOGLEVEL] [FILENAME:LINE] message
+// e.g. [2026-12-14 10:52:01] [INFO] [requestLogger.ts:60] Logging initialised
 function formatLog(level: LogLevel, source: string, message: string): string {
   return `[${getDate()} ${getTime()}] [${level}] [${source}] ${message}\n`
 }
@@ -67,6 +70,7 @@ export function writeLog(level: LogLevel, message: string): void {
     })
 }
 
+// Method to clean logs after 30 days
 function cleanOldLogs(): void {
   const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000
 
@@ -86,14 +90,14 @@ function cleanOldLogs(): void {
 }
 
 cleanOldLogs()
-
+// Confirm that the logger is functioning correctly by writing an initialization message.
 writeLog('INFO', 'Logging initialised')
 
-process.on('exit', () => {
+process.on('exit', () => { // If the backend ever exists, write a simple message in the logger.
   try {
     fs.appendFileSync(
       getLogFile(),
-      formatLog('INFO', 'requestLogger.ts', 'Backend process is shutting down'),
+      formatLog('INFO', 'server.ts', 'Backend process is shutting down'),
       'utf8',
     )
   } catch (error) {
