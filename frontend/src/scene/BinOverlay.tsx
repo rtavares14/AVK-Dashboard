@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useFrame, type RootState } from '@react-three/fiber'
 import { Vector3 } from 'three'
 import type { Box, Vec3 } from './floorPlan.ts'
@@ -23,8 +23,6 @@ export interface Overlay {
   register: (place: (() => void) | null) => void
 }
 
-const GAP = 14
-const EDGE = 8
 const point = new Vector3()
 
 const TONES: Record<MarkerTone, string> = {
@@ -62,23 +60,15 @@ function project(view: View, [x, y, z]: Vec3) {
   }
 }
 
-function clamp(value: number, min: number, max: number) {
-  return Math.max(min, Math.min(value, max))
-}
-
 export function BinOverlay({
   overlay,
   markers,
-  popup,
 }: {
   overlay: Overlay
   markers: (BinMarker & { box: Box })[]
-  popup: { box: Box; content: ReactNode } | null
 }) {
   const markerElements = useRef<(HTMLDivElement | null)[]>([])
   const lineElement = useRef<SVGLineElement>(null)
-  const popupElement = useRef<HTMLDivElement>(null)
-  const arrowElement = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
     const { getView, register } = overlay
@@ -108,27 +98,6 @@ export function BinOverlay({
         line.setAttribute('x2', String(centres[1].x))
         line.setAttribute('y2', String(centres[1].y))
       }
-
-      const card = popupElement.current
-      const arrow = arrowElement.current
-      if (!popup || !card || !arrow) return
-      const [x, y, z] = popup.box.position
-      const half = popup.box.size[1] / 2
-      const bottom = project(view, [x, y - half, z])
-      const top = project(view, [x, y + half, z])
-      const width = card.offsetWidth
-      const height = card.offsetHeight
-      const left = clamp(bottom.x - width / 2, EDGE, view.width - width - EDGE)
-      const below = bottom.y + GAP + height <= view.height - EDGE
-      const cardTop = clamp(
-        below ? bottom.y + GAP : top.y - GAP - height,
-        EDGE,
-        Math.max(EDGE, view.height - height - EDGE),
-      )
-      card.style.transform = `translate(${Math.round(left)}px, ${Math.round(cardTop)}px)`
-      arrow.style.left = `${clamp(bottom.x - left, 18, width - 18) - 6}px`
-      arrow.style.top = below ? '-6px' : `${height - 6}px`
-      arrow.style.transform = below ? 'rotate(45deg)' : 'rotate(225deg)'
     }
     register(place)
     place()
@@ -158,18 +127,6 @@ export function BinOverlay({
           {marker.label}
         </div>
       ))}
-      {popup && (
-        <div
-          ref={popupElement}
-          className="absolute top-0 left-0 z-10 w-72 rounded-2xl bg-white text-sm text-slate-900 shadow-xl ring-1 ring-slate-200"
-        >
-          <div
-            ref={arrowElement}
-            className="absolute size-3 bg-white ring-1 ring-slate-200 [clip-path:polygon(0_0,100%_0,0_100%)]"
-          />
-          {popup.content}
-        </div>
-      )}
     </>
   )
 }

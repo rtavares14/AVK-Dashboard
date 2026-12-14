@@ -130,7 +130,6 @@ export function WarehouseScene({
     const box = binBoxes.get(marker.binCode)
     return box ? [{ ...marker, box }] : []
   })
-  const popupBox = popup ? binBoxes.get(popup.binCode) : undefined
 
   if (!HAS_WEBGL2) {
     return (
@@ -212,13 +211,12 @@ export function WarehouseScene({
           {hover.box.id}
         </div>
       )}
-      <BinOverlay
-        overlay={overlayRef}
-        markers={placedMarkers}
-        popup={
-          popup && popupBox ? { box: popupBox, content: popup.content } : null
-        }
-      />
+      <BinOverlay overlay={overlayRef} markers={placedMarkers} />
+      {popup && (
+        <div className="absolute right-3 bottom-8 z-10 max-h-[70%] w-80 overflow-y-auto rounded-xl bg-white text-sm text-slate-900 shadow-lg ring-1 ring-slate-200">
+          {popup.content}
+        </div>
+      )}
       {overlay}
       <p className="pointer-events-none absolute bottom-2.5 left-3 text-xs text-slate-500">
         {editing
