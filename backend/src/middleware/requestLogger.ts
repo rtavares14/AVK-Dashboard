@@ -93,7 +93,8 @@ cleanOldLogs()
 // Confirm that the logger is functioning correctly by writing an initialization message.
 writeLog('INFO', 'Logging initialised')
 
-process.on('exit', () => { // If the backend ever exists, write a simple message in the logger.
+process.on('exit', () => {
+  // If the backend ever exists, write a simple message in the logger.
   try {
     fs.appendFileSync(
       getLogFile(),
