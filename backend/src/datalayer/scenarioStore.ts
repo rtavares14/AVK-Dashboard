@@ -4,26 +4,16 @@ import { scenarios, scenarioMoves } from './schema.ts'
 
 export const BASELINE_NAME = 'Current setup'
 
-export function ensureBaselineScenario(layoutId: number) {
-  const existing = getDatabase()
-    .select()
-    .from(scenarios)
-    .where(
-      and(eq(scenarios.layoutId, layoutId), eq(scenarios.isBaseline, true)),
-    )
-    .get()
-  if (existing) return existing
-
-  return getDatabase()
-    .insert(scenarios)
-    .values({
-      layoutId,
-      name: BASELINE_NAME,
-      isBaseline: true,
-      createdAt: new Date(),
-    })
-    .returning()
-    .get()
+export function findBaselineScenario(layoutId: number) {
+  return (
+    getDatabase()
+      .select()
+      .from(scenarios)
+      .where(
+        and(eq(scenarios.layoutId, layoutId), eq(scenarios.isBaseline, true)),
+      )
+      .get() ?? null
+  )
 }
 
 export function listScenarios(layoutId: number) {
@@ -45,12 +35,12 @@ export function findScenario(scenarioId: number) {
   )
 }
 
-export function findScenarioByName(name: string) {
+export function findScenarioByName(layoutId: number, name: string) {
   return (
     getDatabase()
       .select()
       .from(scenarios)
-      .where(eq(scenarios.name, name))
+      .where(and(eq(scenarios.layoutId, layoutId), eq(scenarios.name, name)))
       .get() ?? null
   )
 }
@@ -74,6 +64,7 @@ export function copyMoves(fromScenarioId: number, toScenarioId: number) {
       itemNo: scenarioMoves.itemNo,
       fromBinCode: scenarioMoves.fromBinCode,
       toBinCode: scenarioMoves.toBinCode,
+      originBinCode: scenarioMoves.originBinCode,
     })
     .from(scenarioMoves)
     .where(eq(scenarioMoves.scenarioId, fromScenarioId))
@@ -94,6 +85,7 @@ export interface ScenarioMoveRow {
   itemNo: string
   fromBinCode: string
   toBinCode: string
+  originBinCode: string | null
 }
 
 export function listMoves(scenarioId: number): ScenarioMoveRow[] {
@@ -113,7 +105,12 @@ export function listMoves(scenarioId: number): ScenarioMoveRow[] {
 
 export function appendMoves(
   scenarioId: number,
-  moves: { itemNo: string; fromBinCode: string; toBinCode: string }[],
+  moves: {
+    itemNo: string
+    fromBinCode: string
+    toBinCode: string
+    originBinCode?: string
+  }[],
 ) {
   const groupId =
     (getDatabase()

@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net'
 import express from 'express'
+import { and, eq, max } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { openDatabase, runMigrations } from '../datalayer/database.ts'
 import { items, orderLines, orders, stock } from '../datalayer/schema.ts'
@@ -198,7 +199,7 @@ test('rejects moves in "Current setup" and reserved, too long or duplicate names
     (
       await request('/', {
         method: 'POST',
-        body: JSON.stringify({ name: 'x'.repeat(31) }),
+        body: JSON.stringify({ name: 'x'.repeat(21) }),
       })
     ).status,
   ).toBe(400)
@@ -206,7 +207,7 @@ test('rejects moves in "Current setup" and reserved, too long or duplicate names
     (
       await request('/', {
         method: 'POST',
-        body: JSON.stringify({ name: `  ${'x'.repeat(30)}  ` }),
+        body: JSON.stringify({ name: `  ${'x'.repeat(20)}  ` }),
       })
     ).status,
   ).toBe(201)
@@ -745,4 +746,118 @@ test('marks moves that no longer apply after a new bin contents import', async (
     binCode: 'B-01-2-1',
     itemNo: 'ITEM2',
   })
+})
+
+test('applies a move only once when the request repeats it', async () => {
+  const baselineId = (await request('/')).body.scenarios[0].id
+  const [entry] = (await request(`/${baselineId}`)).body.placement
+  const created = await request('/', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Repeated move' }),
+  })
+  const move = {
+    itemNo: entry.itemNo,
+    fromBinCode: entry.binCode,
+    toBinCode: entry.binCode === 'B-01-2-2' ? 'B-01-2-1' : 'B-01-2-2',
+  }
+
+  const { status, body } = await request(
+    `/${created.body.scenario.id}/moves`,
+    moveBody([move, move]),
+  )
+  expect(status).toBe(201)
+  expect(body.moves).toHaveLength(1)
+  expect(body.changes).toEqual([move])
+})
+
+test('puts back only the copy whose change is undone', async () => {
+  const baselineId = (await request('/')).body.scenarios[0].id
+  const placement: { itemNo: string; binCode: string }[] = (
+    await request(`/${baselineId}`)
+  ).body.placement
+  const [entry] = placement
+  const [secondBin, sharedBin] = [
+    'B-01-1-2',
+    'B-01-1-3',
+    'B-01-2-2',
+    'B-01-2-3',
+  ].filter((code) => placement.every((placed) => placed.binCode !== code))
+  const snapshotDate = database
+    .select({ date: max(stock.snapshotDate) })
+    .from(stock)
+    .get()!.date!
+  database
+    .insert(stock)
+    .values({ snapshotDate, binCode: secondBin, itemNo: entry.itemNo })
+    .run()
+
+  const created = await request('/', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Two copies' }),
+  })
+  const scenarioId = created.body.scenario.id
+  const together = await request(
+    `/${scenarioId}/moves`,
+    moveBody([
+      {
+        itemNo: entry.itemNo,
+        fromBinCode: entry.binCode,
+        toBinCode: sharedBin,
+      },
+      { itemNo: entry.itemNo, fromBinCode: secondBin, toBinCode: sharedBin },
+    ]),
+  )
+  expect(together.body.changes).toHaveLength(2)
+
+  const { status, body } = await request(`/${scenarioId}/moves`, {
+    method: 'POST',
+    body: JSON.stringify({
+      moves: [
+        {
+          itemNo: entry.itemNo,
+          fromBinCode: sharedBin,
+          toBinCode: secondBin,
+          originBinCode: secondBin,
+        },
+      ],
+    }),
+  })
+  expect(status).toBe(201)
+  expect(body.changes).toEqual([
+    { itemNo: entry.itemNo, fromBinCode: entry.binCode, toBinCode: sharedBin },
+  ])
+
+  database
+    .delete(stock)
+    .where(
+      and(
+        eq(stock.snapshotDate, snapshotDate),
+        eq(stock.binCode, secondBin),
+        eq(stock.itemNo, entry.itemNo),
+      ),
+    )
+    .run()
+})
+
+test('gives every layout its own "Current setup" and names per layout', async () => {
+  const firstBaseline = (await request('/')).body.scenarios[0]
+
+  const layoutResponse = await fetch(layoutsUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify({ ...testLayout, name: 'Second hall' }),
+  })
+  expect(layoutResponse.status).toBe(201)
+
+  const { body } = await request('/')
+  expect(body.scenarios).toEqual([
+    { id: expect.any(Number), name: 'Current setup', isBaseline: true },
+  ])
+  expect(body.scenarios[0].id).not.toBe(firstBaseline.id)
+
+  const reused = await request('/', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Plan A' }),
+  })
+  expect(reused.status).toBe(201)
 })

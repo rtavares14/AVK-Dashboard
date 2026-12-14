@@ -35,7 +35,7 @@ export function ScenarioItems({
   const rows = matches.slice(0, MAX_ROWS)
 
   return (
-    <section className="flex shrink-0 flex-col gap-2 border-t border-slate-100 pt-4">
+    <section className="flex shrink-0 flex-col gap-2 border-t border-slate-100 pt-4 first:border-t-0 first:pt-0">
       <h3 className={SECTION_TITLE}>Items in this scenario</h3>
       <input
         type="search"
@@ -49,12 +49,12 @@ export function ScenarioItems({
         <p className="text-slate-500">Import bin contents first.</p>
       ) : (
         <ul className="max-h-96 space-y-1 overflow-y-auto pr-0.5">
-          {rows.map((entry) => {
+          {rows.map((entry, index) => {
             const picked =
               source?.binCode === entry.binCode &&
               source.itemNos.includes(entry.itemNo)
             return (
-              <li key={`${entry.binCode}-${entry.itemNo}`}>
+              <li key={`${entry.binCode}-${entry.itemNo}-${index}`}>
                 <button
                   type="button"
                   disabled={!editing || busy}

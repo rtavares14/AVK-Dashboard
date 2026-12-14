@@ -1,7 +1,4 @@
-import { useEffect, useState } from 'react'
 import type { LastMove } from '../../state/useScenarios.ts'
-
-const VISIBLE_MS = 8000
 
 export function MoveToast({
   move,
@@ -12,15 +9,6 @@ export function MoveToast({
   busy: boolean
   onUndo: () => void
 }) {
-  const [visible, setVisible] = useState(true)
-
-  useEffect(() => {
-    const timer = setTimeout(() => setVisible(false), VISIBLE_MS)
-    return () => clearTimeout(timer)
-  }, [])
-
-  if (!visible) return null
-
   const text =
     move.mode === 'swap'
       ? `Swapped ${move.fromBinCode} and ${move.toBinCode}`

@@ -19,14 +19,12 @@ export function ChangesList({
   changes,
   moves,
   lastMove,
-  canEdit,
   busy,
   onRevert,
 }: {
   changes: PlacementChange[]
   moves: ScenarioMove[]
   lastMove: LastMove | null
-  canEdit: boolean
   busy: boolean
   onRevert: (change: PlacementChange) => void
 }) {
@@ -57,9 +55,7 @@ export function ChangesList({
 
       {changes.length === 0 ? (
         <p className="text-slate-500">
-          {canEdit
-            ? 'No changes yet. Turn on Edit bins and click a bin in the warehouse.'
-            : 'This is the current setup of the warehouse.'}
+          No changes yet. Turn on Edit bins and click a bin in the warehouse.
         </p>
       ) : (
         <ul className="max-h-64 space-y-2 overflow-y-auto pr-0.5">
@@ -70,7 +66,7 @@ export function ChangesList({
               ) ?? false
             return (
               <li
-                key={changeKey(change.itemNo, change.toBinCode)}
+                key={`${change.itemNo}-${change.fromBinCode}-${change.toBinCode}`}
                 className={`rounded-xl px-3 py-2.5 ring-1 ${
                   recent
                     ? 'bg-emerald-50 ring-emerald-300'
@@ -84,17 +80,15 @@ export function ChangesList({
                       Just now
                     </span>
                   )}
-                  {canEdit && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => onRevert(change)}
-                      title={`Put it back in ${change.fromBinCode}`}
-                      className="ml-auto text-xs font-semibold text-blue-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Undo
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onRevert(change)}
+                    title={`Put it back in ${change.fromBinCode}`}
+                    className="ml-auto text-xs font-semibold text-blue-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Undo
+                  </button>
                 </div>
                 <div className="mt-1.5 flex items-center gap-1.5">
                   <BinChip code={change.fromBinCode} variant="origin" />

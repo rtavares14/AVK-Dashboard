@@ -11,7 +11,7 @@ import {
   BASELINE_NAME,
   copyMoves,
   createScenarioRow,
-  ensureBaselineScenario,
+  findBaselineScenario,
   findScenario,
   findScenarioByName,
   listMoves,
@@ -20,7 +20,7 @@ import {
   type ScenarioMoveRow,
 } from '../datalayer/scenarioStore.ts'
 
-export const SCENARIO_NAME_MAX_LENGTH = 30
+export const SCENARIO_NAME_MAX_LENGTH = 20
 
 export class ScenarioError extends Error {
   readonly status: number
@@ -89,12 +89,20 @@ function toInfo(row: {
   }
 }
 
-type Move = Pick<ScenarioMoveRow, 'itemNo' | 'fromBinCode' | 'toBinCode'>
+type Move = Pick<ScenarioMoveRow, 'itemNo' | 'fromBinCode' | 'toBinCode'> & {
+  originBinCode?: string | null
+}
 
-function applyMove(state: Token[], move: Move): boolean {
+type PlacedToken = Token & { originBinCode: string }
+
+function applyMove(state: PlacedToken[], move: Move): boolean {
   let applied = false
   for (const token of state) {
-    if (token.binCode === move.fromBinCode && token.itemNo === move.itemNo) {
+    if (
+      token.binCode === move.fromBinCode &&
+      token.itemNo === move.itemNo &&
+      (!move.originBinCode || token.originBinCode === move.originBinCode)
+    ) {
       token.binCode = move.toBinCode
       applied = true
     }
@@ -103,7 +111,10 @@ function applyMove(state: Token[], move: Move): boolean {
 }
 
 function applyMoves(tokens: Token[], moves: Move[]) {
-  const state = tokens.map((token) => ({ ...token }))
+  const state: PlacedToken[] = tokens.map((token) => ({
+    ...token,
+    originBinCode: token.binCode,
+  }))
   const applied = moves.map((move) => applyMove(state, move))
   return { state, applied }
 }
@@ -177,7 +188,6 @@ export function getScenarioList(): ScenarioInfo[] {
   const layout = findCurrentLayout()
   if (!layout) return []
 
-  ensureBaselineScenario(layout.layout.id)
   return listScenarios(layout.layout.id).map(toInfo)
 }
 
@@ -206,16 +216,16 @@ export function createScenario(input: {
   if (name === BASELINE_NAME) {
     throw new ScenarioError(409, `"${BASELINE_NAME}" is a reserved name.`)
   }
-  if (findScenarioByName(name)) {
+  if (findScenarioByName(layout.layout.id, name)) {
     throw new ScenarioError(409, `A scenario called "${name}" already exists.`)
   }
 
   const source = input.copyFrom
   const sourceId =
     source === undefined || source === null || source === ''
-      ? ensureBaselineScenario(layout.layout.id).id
+      ? findBaselineScenario(layout.layout.id)?.id
       : Number(source)
-  const sourceScenario = findScenario(sourceId)
+  const sourceScenario = sourceId === undefined ? null : findScenario(sourceId)
   if (!sourceScenario || sourceScenario.layoutId !== layout.layout.id) {
     throw new ScenarioError(404, 'There is no scenario to copy from.')
   }
@@ -260,19 +270,40 @@ export function moveItems(
     }
     return value.trim()
   }
-  const moves = input.moves.map(
+  const requested = input.moves.map(
     (
-      entry: { itemNo?: unknown; fromBinCode?: unknown; toBinCode?: unknown },
+      entry: {
+        itemNo?: unknown
+        fromBinCode?: unknown
+        toBinCode?: unknown
+        originBinCode?: unknown
+      },
       index,
     ) => ({
       itemNo: read(entry.itemNo, `moves.${index}.itemNo`),
       fromBinCode: read(entry.fromBinCode, `moves.${index}.fromBinCode`),
       toBinCode: read(entry.toBinCode, `moves.${index}.toBinCode`),
+      ...(entry.originBinCode === undefined || entry.originBinCode === null
+        ? {}
+        : {
+            originBinCode: read(
+              entry.originBinCode,
+              `moves.${index}.originBinCode`,
+            ),
+          }),
     }),
   )
   if (issues.length > 0) {
     throw new ScenarioError(400, 'The move is incomplete.', issues)
   }
+  const moves = [
+    ...new Map(
+      requested.map((move) => [
+        `${move.itemNo}\u0000${move.fromBinCode}\u0000${move.toBinCode}\u0000${move.originBinCode ?? ''}`,
+        move,
+      ]),
+    ).values(),
+  ]
 
   const binCodes = new Set(layout.bins.map((bin) => bin.code))
   for (const [index, move] of moves.entries()) {
@@ -298,7 +329,9 @@ export function moveItems(
     if (!applyMove(state, move)) {
       throw new ScenarioError(
         400,
-        `Item ${move.itemNo} is not in bin ${move.fromBinCode}.`,
+        move.originBinCode
+          ? `Item ${move.itemNo} from bin ${move.originBinCode} is not in bin ${move.fromBinCode}.`
+          : `Item ${move.itemNo} is not in bin ${move.fromBinCode}.`,
         [{ path: `moves.${index}.itemNo`, message: 'not in bin' }],
       )
     }

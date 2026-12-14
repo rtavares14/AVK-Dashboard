@@ -31,9 +31,21 @@ export function usePlacementStock(
     if (!placement || !stock || stock.length !== placement.length) return byKey
     placement.forEach((entry, index) => {
       const row = stock[index]
-      if (row.itemNo === entry.itemNo) {
-        byKey.set(changeKey(entry.itemNo, entry.binCode), row)
-      }
+      if (row.itemNo !== entry.itemNo) return
+      const key = changeKey(entry.itemNo, entry.binCode)
+      const earlier = byKey.get(key)
+      byKey.set(
+        key,
+        earlier
+          ? {
+              ...row,
+              quantity:
+                earlier.quantity === null || row.quantity === null
+                  ? (earlier.quantity ?? row.quantity)
+                  : earlier.quantity + row.quantity,
+            }
+          : row,
+      )
     })
     return byKey
   }, [placement, stock])

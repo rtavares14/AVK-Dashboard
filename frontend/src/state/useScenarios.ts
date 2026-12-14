@@ -28,15 +28,27 @@ export interface LastMove {
   movedKeys: string[]
 }
 
-type Move = { itemNo: string; fromBinCode: string; toBinCode: string }
+type Move = {
+  itemNo: string
+  fromBinCode: string
+  toBinCode: string
+  originBinCode?: string
+}
 
 export function changeKey(itemNo: string, binCode: string) {
   return `${itemNo}\u0000${binCode}`
 }
 
 export function itemsInBin(detail: ScenarioDetail | null, binCode: string) {
-  return detail?.placement.filter((entry) => entry.binCode === binCode) ?? []
+  const seen = new Set<string>()
+  return (detail?.placement ?? []).filter((entry) => {
+    if (entry.binCode !== binCode || seen.has(entry.itemNo)) return false
+    seen.add(entry.itemNo)
+    return true
+  })
 }
+
+const LAST_MOVE_MS = 5000
 
 export function useScenarios(layoutReady: boolean) {
   const [savedScenarios, setSavedScenarios] = useState<ScenarioInfo[] | null>(
@@ -67,6 +79,12 @@ export function useScenarios(layoutReady: boolean) {
   const editing = editingChoice && canEdit
   const targetItems = target ? itemsInBin(detail, target) : []
   const mode: MoveMode = targetItems.length === 0 ? 'move' : modeChoice
+
+  useEffect(() => {
+    if (!lastMove) return undefined
+    const timer = setTimeout(() => setLastMove(null), LAST_MOVE_MS)
+    return () => clearTimeout(timer)
+  }, [lastMove])
 
   const cancel = useCallback(() => {
     setSource(null)
@@ -264,6 +282,7 @@ export function useScenarios(layoutReady: boolean) {
           itemNo: change.itemNo,
           fromBinCode: change.toBinCode,
           toBinCode: change.fromBinCode,
+          originBinCode: change.fromBinCode,
         },
       ])
     ) {

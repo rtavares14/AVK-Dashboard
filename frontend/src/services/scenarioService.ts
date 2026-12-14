@@ -55,7 +55,12 @@ export function getScenario(id: number): Promise<ScenarioDetail> {
 
 export function moveItems(
   scenarioId: number,
-  moves: { itemNo: string; fromBinCode: string; toBinCode: string }[],
+  moves: {
+    itemNo: string
+    fromBinCode: string
+    toBinCode: string
+    originBinCode?: string
+  }[],
 ): Promise<ScenarioDetail> {
   return apiPost(`/scenarios/${scenarioId}/moves`, { moves })
 }

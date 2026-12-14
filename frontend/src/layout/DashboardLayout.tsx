@@ -88,6 +88,18 @@ export function DashboardLayout() {
   const stock = usePlacementStock(scenarios.detail?.placement ?? null)
   const binEdit = binEditView(scenarios, stock)
 
+  function handleSelectScenario(id: number) {
+    scenarios.select(id)
+    const chosen = scenarios.scenarios?.find((scenario) => scenario.id === id)
+    if (chosen && !chosen.isBaseline) setSideTab('scenario')
+  }
+
+  async function handleCreateScenario(name: string, copyFrom?: number) {
+    const created = await scenarios.create(name, copyFrom)
+    if (created) setSideTab('scenario')
+    return created
+  }
+
   function handleEditingChange(on: boolean) {
     scenarios.setEditing(on)
     if (on) setSideTab('scenario')
@@ -109,8 +121,8 @@ export function DashboardLayout() {
             scenarios={scenarios.scenarios}
             activeId={scenarios.active?.id ?? null}
             busy={scenarios.busy}
-            onSelect={scenarios.select}
-            onCreate={scenarios.create}
+            onSelect={handleSelectScenario}
+            onCreate={handleCreateScenario}
           />
           <ImportFileButton
             label="Import layout file"

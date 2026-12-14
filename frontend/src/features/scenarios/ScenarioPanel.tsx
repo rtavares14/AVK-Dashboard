@@ -39,20 +39,18 @@ export function ScenarioPanel({
 
   return (
     <div className="mt-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto text-sm">
-      <EditBinsSwitch
-        name={detail.scenario.name}
-        canEdit={canEdit}
-        editing={editing}
-        onChange={onEditingChange}
-      />
-      <ChangesList
-        changes={detail.changes}
-        moves={detail.moves}
-        lastMove={lastMove}
-        canEdit={canEdit}
-        busy={busy}
-        onRevert={onRevert}
-      />
+      {canEdit && (
+        <>
+          <EditBinsSwitch editing={editing} onChange={onEditingChange} />
+          <ChangesList
+            changes={detail.changes}
+            moves={detail.moves}
+            lastMove={lastMove}
+            busy={busy}
+            onRevert={onRevert}
+          />
+        </>
+      )}
       <ScenarioItems
         placement={detail.placement}
         editing={editing}
@@ -65,21 +63,15 @@ export function ScenarioPanel({
 }
 
 function EditBinsSwitch({
-  name,
-  canEdit,
   editing,
   onChange,
 }: {
-  name: string
-  canEdit: boolean
   editing: boolean
   onChange: (editing: boolean) => void
 }) {
-  const description = !canEdit
-    ? `"${name}" is read-only. Create a scenario to move bins.`
-    : editing
-      ? 'Click a bin in the warehouse, then click where it should go. Move or Swap is chosen in the popup.'
-      : "Turn on to move or swap bins by clicking them in the warehouse. Bins can't be changed while this is off."
+  const description = editing
+    ? 'Click a bin in the warehouse, then click where it should go. Move or Swap is chosen in the popup.'
+    : "Turn on to move or swap bins by clicking them in the warehouse. Bins can't be changed while this is off."
 
   return (
     <label
@@ -87,7 +79,7 @@ function EditBinsSwitch({
         editing
           ? 'bg-blue-50/60 ring-2 ring-blue-700 ring-inset'
           : 'bg-white ring-slate-200 ring-inset'
-      } ${canEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'}`}
+      } cursor-pointer`}
     >
       <span className="flex items-center justify-between gap-3">
         <span className="font-semibold text-slate-900">Edit bins</span>
@@ -96,7 +88,6 @@ function EditBinsSwitch({
           role="switch"
           aria-checked={editing}
           checked={editing}
-          disabled={!canEdit}
           onChange={(event) => onChange(event.target.checked)}
           className="peer sr-only"
         />
