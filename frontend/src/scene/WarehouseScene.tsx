@@ -237,21 +237,43 @@ function PickNumberMarker({
   )
 }
 
-function PickMarkerConnector({
-  start,
-  end,
+function PickMarkerRackConnector({
+  markerPositions,
+  branchY,
+  stemEndY,
 }: {
-  start: [number, number, number]
-  end: [number, number, number]
+  markerPositions: [number, number, number][]
+  branchY: number
+  stemEndY: number
 }) {
-  const geometry = useMemo(
-    () =>
-      new BufferGeometry().setFromPoints([
-        new Vector3(...start),
-        new Vector3(...end),
-      ]),
-    [start, end],
-  )
+  const geometry = useMemo(() => {
+    const points: Vector3[] = []
+
+    const xs = markerPositions.map(([x]) => x)
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const centreX = (minX + maxX) / 2
+
+    const z =
+      markerPositions.reduce((sum, position) => sum + position[2], 0) /
+      markerPositions.length
+
+    // Individual vertical branches from each marker.
+    for (const [x, y] of markerPositions) {
+      points.push(new Vector3(x, y, z), new Vector3(x, branchY, z))
+    }
+
+    // One horizontal bar connecting all branches.
+    points.push(new Vector3(minX, branchY, z), new Vector3(maxX, branchY, z))
+
+    // One central stem descending towards the rack.
+    points.push(
+      new Vector3(centreX, branchY, z),
+      new Vector3(centreX, stemEndY, z),
+    )
+
+    return new BufferGeometry().setFromPoints(points)
+  }, [markerPositions, branchY, stemEndY])
 
   useEffect(() => {
     return () => geometry.dispose()
@@ -490,6 +512,121 @@ export function WarehouseScene({
     return numbers
   }, [selectedOrder])
 
+  const markerOffsetsByBin = useMemo(() => {
+    const offsets = new Map<string, number>()
+
+    if (!selectedOrder) return offsets
+
+    const binsByRack = new Map<string, string[]>()
+
+    for (const stop of selectedOrder.stops) {
+      const binCode = stop.binCode.trim()
+      const bin = warehouse.boxes.bins.find((item) => item.id === binCode)
+
+      if (!bin) continue
+
+      const rackId = bin.id.replace(/-\d+-\d+$/, '')
+      const existing = binsByRack.get(rackId) ?? []
+
+      if (!existing.includes(binCode)) {
+        existing.push(binCode)
+        binsByRack.set(rackId, existing)
+      }
+    }
+
+    for (const binCodes of binsByRack.values()) {
+      if (binCodes.length < 2) continue
+
+      // Sort by level so marker positions are deterministic.
+      const sortedBins = binCodes.toSorted((a, b) => {
+        const binA = warehouse.boxes.bins.find((bin) => bin.id === a)
+        const binB = warehouse.boxes.bins.find((bin) => bin.id === b)
+
+        return (binA?.level ?? 0) - (binB?.level ?? 0)
+      })
+
+      sortedBins.forEach((binCode, index) => {
+        offsets.set(binCode, (index - (sortedBins.length - 1) / 2) * 5)
+      })
+    }
+
+    return offsets
+  }, [selectedOrder, warehouse.boxes.bins])
+
+  const markerConnectorGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        markerPositions: [number, number, number][]
+        branchY: number
+        stemEndY: number
+      }
+    >()
+
+    if (!selectedOrder) return []
+
+    const processedBins = new Set<string>()
+
+    const markerScale = Math.min(
+      4,
+      Math.max(0.75, Math.pow(1.75 / relativeZoom, 2.5)),
+    )
+
+    const markerRadius = (46 / 220) * (2.93 * markerScale)
+
+    for (const stop of selectedOrder.stops) {
+      const binCode = stop.binCode.trim()
+
+      if (processedBins.has(binCode)) continue
+      processedBins.add(binCode)
+
+      const bin = warehouse.boxes.bins.find((item) => item.id === binCode)
+
+      if (!bin) continue
+
+      const rackId = bin.id.replace(/-\d+-\d+$/, '')
+      const rackTop = rackTopById.get(rackId)
+
+      if (rackTop === undefined) continue
+
+      const markerY = rackTop + 5.5
+      const branchY = markerY - markerRadius - 1.5
+      const markerOffset = markerOffsetsByBin.get(binCode) ?? 0
+
+      // Start the connector at the bottom of the numbered circle.
+      const markerPosition: [number, number, number] = [
+        bin.position[0] + markerOffset,
+        markerY - markerRadius,
+        bin.position[2],
+      ]
+
+      const existing = groups.get(rackId)
+
+      if (existing) {
+        existing.markerPositions.push(markerPosition)
+      } else {
+        groups.set(rackId, {
+          markerPositions: [markerPosition],
+          branchY,
+          stemEndY: rackTop,
+        })
+      }
+    }
+
+    return Array.from(groups.entries())
+      .filter(([, group]) => group.markerPositions.length > 1)
+      .map(([rackId, group]) => ({
+        rackId,
+        ...group,
+      }))
+  }, [
+    selectedOrder,
+    warehouse.boxes.bins,
+    rackTopById,
+    markerOffsetsByBin,
+    relativeZoom,
+  ])
+
   // Return the product quantity by bin.
   const productQuantityByBin = useMemo(() => {
     const quantities = new Map<string, number>()
@@ -546,10 +683,19 @@ export function WarehouseScene({
             <primitive object={routeLines.centre} />
           </>
         )}
+        {markerConnectorGroups.map((group) => (
+          <PickMarkerRackConnector
+            key={group.rackId}
+            markerPositions={group.markerPositions}
+            branchY={group.branchY}
+            stemEndY={group.stemEndY}
+          />
+        ))}
 
         {selectedOrder?.stops.map((stop, index) => {
           const binCode = stop.binCode.trim()
-          const bin = warehouse.boxes.bins.find((bin) => bin.id === binCode)
+
+          const bin = warehouse.boxes.bins.find((item) => item.id === binCode)
 
           if (!bin) return null
 
@@ -558,32 +704,17 @@ export function WarehouseScene({
 
           if (rackTop === undefined) return null
 
-          const binTop = bin.position[1] + bin.size[1] / 2
-
           const markerY = rackTop + 5.5
+          const markerOffset = markerOffsetsByBin.get(binCode) ?? 0
 
           const markerPosition: [number, number, number] = [
-            bin.position[0],
+            bin.position[0] + markerOffset,
             markerY,
-            bin.position[2],
-          ]
-
-          const connectorEnd: [number, number, number] = [
-            bin.position[0],
-            markerY - 1,
-            bin.position[2],
-          ]
-
-          const binPosition: [number, number, number] = [
-            bin.position[0],
-            binTop,
             bin.position[2],
           ]
 
           return (
             <group key={`${binCode}-${index}`}>
-              <PickMarkerConnector start={binPosition} end={connectorEnd} />
-
               <PickNumberMarker
                 position={markerPosition}
                 numbers={productNumbersByBin.get(binCode) ?? []}

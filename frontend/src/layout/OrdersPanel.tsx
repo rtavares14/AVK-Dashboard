@@ -7,64 +7,74 @@ import {
   useProductColours,
 } from '../state/productColours.ts'
 
-interface Point {
-  x: number
-  y: number
-}
-
-interface Stop {
-  binCode: string
-  point: Point
-}
-
-interface PickTime {
-  levelS: number
-  handlingS: number
-  dockS: number
-}
-
-interface OrderTimes {
-  orderId: number
-  driveTimeS: number
-  pickingTimeS: number
-  returnTimeS: number
-  totalTimeS: number
-}
-
-interface OrderProduct {
-  lineId?: number
-  orderId: number
-  itemNo: string
-  description: string | null
-  quantity: number | null
-  binCode: string | null
-  valueClass: string | null
-}
-
+// Interface for planned orders with the backend.
 export interface PlannedOrder {
   orderId: number
   orderNo: string | null
   customerNo?: string | null
-  products: OrderProduct[]
-  stops: Stop[]
-  path: Point[]
+  products: {
+    lineId?: number
+    orderId: number
+    itemNo: string
+    description: string | null
+    quantity: number | null
+    binCode: string | null
+    valueClass: string | null
+  }[]
+  stops: {
+    binCode: string
+    point: { x: number; y: number }
+  }[]
+  path: { x: number; y: number }[]
   lengthM: number
   unknownBinCodes: string[]
-  pickTime: PickTime
+  pickTime: {
+    driveS: number
+    levelS: number
+    handlingS: number
+    dockS: number
+    totalS: number
+  }
 }
 
-interface OrdersResponse {
+// Interface for responses from orders.
+type OrdersResponse = {
   date: string
   totalS: number
   orders: PlannedOrder[]
 }
 
-interface OrderTimesResponse {
-  success: boolean
-  message: string
-  data: OrderTimes
+// Helper function to confirm that an order response received is valid.
+function isOrdersResponse(value: unknown): value is OrdersResponse {
+  if (typeof value !== 'object' || value === null) return false
+  const response = value as Record<string, unknown>
+  return (
+    typeof response.date === 'string' &&
+    typeof response.totalS === 'number' &&
+    Array.isArray(response.orders) &&
+    response.orders.every(
+      (order) =>
+        typeof order === 'object' &&
+        order !== null &&
+        typeof (order as Record<string, unknown>).orderId === 'number',
+    )
+  )
 }
 
+// Main function to load orders from the backend.
+async function loadOrders(date: string): Promise<OrdersResponse> {
+  const result: unknown = await apiGet<unknown>(
+    `/orders?date=${encodeURIComponent(date)}`,
+  )
+
+  if (!isOrdersResponse(result)) {
+    throw new Error('The backend returned an invalid orders response.')
+  }
+
+  return result
+}
+
+// Helper function to return all colours from settings to determine which type of items are in the order.
 function getProductTypeColor(
   valueClass: string | null,
   colours: ProductColours | null,
@@ -73,11 +83,10 @@ function getProductTypeColor(
 
   const productType = PRODUCT_TYPES.find((type) => type.id === valueClass)
 
-  if (!productType) return null
-
-  return colours[productType.id]
+  return productType ? colours[productType.id] : null
 }
 
+// Helper function to return all bin locations within the warehouse.
 function getBinLocation(binCode: string | null): string {
   if (!binCode) return 'Location unavailable'
 
@@ -90,15 +99,7 @@ function getBinLocation(binCode: string | null): string {
   return `Aisle ${aisle}, bay ${bay}, level ${level}`
 }
 
-export function getTodayDate(): string {
-  const today = new Date()
-  const year = today.getFullYear()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
-
-  return `${year}-${month}-${day}`
-}
-
+// Helper function to get all bins inside an order.
 function getOrderBins(order: PlannedOrder): string[] {
   return [
     ...new Set(
@@ -109,98 +110,7 @@ function getOrderBins(order: PlannedOrder): string[] {
   ].toSorted()
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function isOrderProduct(value: unknown): value is OrderProduct {
-  if (!isRecord(value)) return false
-
-  return (
-    typeof value.orderId === 'number' &&
-    typeof value.itemNo === 'string' &&
-    (typeof value.description === 'string' || value.description === null) &&
-    (typeof value.quantity === 'number' || value.quantity === null) &&
-    (typeof value.binCode === 'string' || value.binCode === null) &&
-    (typeof value.valueClass === 'string' || value.valueClass === null)
-  )
-}
-
-function isPoint(value: unknown): value is Point {
-  if (!isRecord(value)) return false
-
-  return typeof value.x === 'number' && typeof value.y === 'number'
-}
-
-function isStop(value: unknown): value is Stop {
-  if (!isRecord(value)) return false
-
-  return typeof value.binCode === 'string' && isPoint(value.point)
-}
-
-function isPickTime(value: unknown): value is PickTime {
-  if (!isRecord(value)) return false
-
-  return (
-    typeof value.levelS === 'number' &&
-    typeof value.handlingS === 'number' &&
-    typeof value.dockS === 'number'
-  )
-}
-
-function isPlannedOrder(value: unknown): value is PlannedOrder {
-  if (!isRecord(value)) return false
-
-  return (
-    typeof value.orderId === 'number' &&
-    (typeof value.orderNo === 'string' || value.orderNo === null) &&
-    Array.isArray(value.products) &&
-    value.products.every(isOrderProduct) &&
-    Array.isArray(value.stops) &&
-    value.stops.every(isStop) &&
-    Array.isArray(value.path) &&
-    value.path.every(isPoint) &&
-    typeof value.lengthM === 'number' &&
-    Array.isArray(value.unknownBinCodes) &&
-    value.unknownBinCodes.every(
-      (bin): bin is string => typeof bin === 'string',
-    ) &&
-    isPickTime(value.pickTime)
-  )
-}
-
-function isOrdersResponse(value: unknown): value is OrdersResponse {
-  if (!isRecord(value)) return false
-
-  return (
-    typeof value.date === 'string' &&
-    typeof value.totalS === 'number' &&
-    Array.isArray(value.orders) &&
-    value.orders.every(isPlannedOrder)
-  )
-}
-
-function isOrderTimes(value: unknown): value is OrderTimes {
-  if (!isRecord(value)) return false
-
-  return (
-    typeof value.orderId === 'number' &&
-    typeof value.driveTimeS === 'number' &&
-    typeof value.pickingTimeS === 'number' &&
-    typeof value.returnTimeS === 'number' &&
-    typeof value.totalTimeS === 'number'
-  )
-}
-
-function isOrderTimesResponse(value: unknown): value is OrderTimesResponse {
-  return (
-    isRecord(value) &&
-    typeof value.success === 'boolean' &&
-    typeof value.message === 'string' &&
-    isOrderTimes(value.data)
-  )
-}
-
+// Helper function to format the duration to appear on the orders panel.
 function formatDuration(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
   const remainingSeconds = Math.round(seconds % 60)
@@ -210,6 +120,7 @@ function formatDuration(seconds: number): string {
   return `${minutes}m ${remainingSeconds}s`
 }
 
+// Helper function to format dates to be displyed on the order panel.
 function formatDate(date: string): string {
   return new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
     weekday: 'long',
@@ -219,44 +130,44 @@ function formatDate(date: string): string {
   })
 }
 
-async function loadOrdersFromApi(date: string): Promise<OrdersResponse> {
-  const result: unknown = await apiGet<unknown>(
-    `/orders?date=${encodeURIComponent(date)}`,
+// Helper method to change dates on the order panel and determine which orders are within this day.
+function changeDate(date: string, days: number): string {
+  const next = new Date(`${date}T00:00:00`)
+  next.setDate(next.getDate() + days)
+
+  const year = next.getFullYear()
+  const month = String(next.getMonth() + 1).padStart(2, '0')
+  const day = String(next.getDate()).padStart(2, '0')
+
+  return `${year}-${month}-${day}`
+}
+
+// Helper method to return the current day.
+export function getTodayDate(): string {
+  return changeDate(
+    `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`,
+    0,
   )
-
-  if (!isOrdersResponse(result)) {
-    throw new Error('The backend returned an invalid orders response.')
-  }
-
-  return result
 }
 
-async function loadOrderTimes(orderId: number): Promise<OrderTimes> {
-  const result: unknown = await apiGet<unknown>(`/orders/${orderId}/times`)
+// Helper function to display the drive, pick and return time within the orders panel
+function OrderTimeBar({ pickTime }: { pickTime: PlannedOrder['pickTime'] }) {
+  const driveWidth =
+    pickTime.totalS > 0 ? (pickTime.driveS / pickTime.totalS) * 100 : 0
 
-  if (!isOrderTimesResponse(result)) {
-    throw new Error('The backend returned an invalid order times response.')
-  }
+  const pickingWidth =
+    pickTime.totalS > 0
+      ? ((pickTime.levelS + pickTime.handlingS) / pickTime.totalS) * 100
+      : 0
 
-  if (!result.success) {
-    throw new Error(result.message || 'Failed to retrieve order times.')
-  }
-
-  return result.data
-}
-
-function OrderTimeBar({ times }: { times: OrderTimes }) {
-  const total = times.totalTimeS
-
-  const driveWidth = total > 0 ? (times.driveTimeS / total) * 100 : 0
-  const pickingWidth = total > 0 ? (times.pickingTimeS / total) * 100 : 0
-  const returnWidth = total > 0 ? (times.returnTimeS / total) * 100 : 0
+  const returnWidth =
+    pickTime.totalS > 0 ? (pickTime.dockS / pickTime.totalS) * 100 : 0
 
   return (
     <div className="mt-2">
       <div
         className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
-        aria-label={`Drive ${formatDuration(times.driveTimeS)}, picking ${formatDuration(times.pickingTimeS)}, return ${formatDuration(times.returnTimeS)}, total ${formatDuration(total)}`}
+        aria-label={`Drive ${formatDuration(pickTime.driveS)}, picking ${formatDuration(pickTime.levelS + pickTime.handlingS)}, return ${formatDuration(pickTime.dockS)}, total ${formatDuration(pickTime.totalS)}`}
       >
         <div className="bg-blue-900" style={{ width: `${driveWidth}%` }} />
         <div className="bg-blue-600" style={{ width: `${pickingWidth}%` }} />
@@ -266,23 +177,24 @@ function OrderTimeBar({ times }: { times: OrderTimes }) {
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-600">
         <span>
           <span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-900" />
-          Drive: {formatDuration(times.driveTimeS)}
+          Drive: {formatDuration(pickTime.driveS)}
         </span>
 
         <span>
           <span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-600" />
-          Picking: {formatDuration(times.pickingTimeS)}
+          Picking: {formatDuration(pickTime.levelS + pickTime.handlingS)}
         </span>
 
         <span>
           <span className="mr-1 inline-block h-2 w-2 rounded-full bg-sky-300" />
-          Return: {formatDuration(times.returnTimeS)}
+          Return: {formatDuration(pickTime.dockS)}
         </span>
       </div>
     </div>
   )
 }
 
+// Main method to display the orders panel on the dashboard.
 export function OrdersPanel({
   selectedDate,
   onSelectDate,
@@ -299,6 +211,7 @@ export function OrdersPanel({
   onSelectOrder: (order: PlannedOrder) => void
 }) {
   const colours = useProductColours()
+
   const [routeStepsOrderId, setRouteStepsOrderId] = useState<number | null>(
     null,
   )
@@ -306,41 +219,11 @@ export function OrdersPanel({
   const [loadingOrders, setLoadingOrders] = useState(true)
   const [message, setMessage] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
-  const [orderTimes, setOrderTimes] = useState<Record<number, OrderTimes>>({})
 
+  // Fetch orders from the backend.
   const fetchOrders = useCallback(async (date: string) => {
-    const result = await loadOrdersFromApi(date)
-
+    const result = await loadOrders(date)
     setOrders(result.orders)
-    setOrderTimes({})
-
-    const times = await Promise.all(
-      result.orders.map(async (order) => {
-        try {
-          const orderTime = await loadOrderTimes(order.orderId)
-
-          return {
-            orderId: order.orderId,
-            times: orderTime,
-          }
-        } catch (error) {
-          console.error(
-            `Failed to load times for order ${order.orderId}:`,
-            error,
-          )
-
-          return null
-        }
-      }),
-    )
-
-    setOrderTimes(
-      Object.fromEntries(
-        times
-          .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
-          .map(({ orderId, times: orderTime }) => [orderId, orderTime]),
-      ),
-    )
   }, [])
 
   useEffect(() => {
@@ -355,7 +238,6 @@ export function OrdersPanel({
       } catch (error) {
         if (!cancelled) {
           setOrders([])
-          setOrderTimes({})
           setMessage(
             error instanceof Error
               ? error.message
@@ -363,9 +245,7 @@ export function OrdersPanel({
           )
         }
       } finally {
-        if (!cancelled) {
-          setLoadingOrders(false)
-        }
+        if (!cancelled) setLoadingOrders(false)
       }
     }
 
@@ -379,6 +259,7 @@ export function OrdersPanel({
   const search = searchTerm.trim().toLowerCase()
 
   const filteredOrders = orders.filter(
+    // Handle the filters for finding orders and bins.
     (order) =>
       !search ||
       (order.orderNo ?? '').toLowerCase().includes(search) ||
@@ -391,28 +272,7 @@ export function OrdersPanel({
       ),
   )
 
-  const previousDate = () => {
-    const date = new Date(`${selectedDate}T00:00:00`)
-    date.setDate(date.getDate() - 1)
-
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-
-    onSelectDate(`${year}-${month}-${day}`)
-  }
-
-  const nextDate = () => {
-    const date = new Date(`${selectedDate}T00:00:00`)
-    date.setDate(date.getDate() + 1)
-
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-
-    onSelectDate(`${year}-${month}-${day}`)
-  }
-
+  // Handle the importing of order displaying on the dashboard when a pick file is uploaded.
   const handleImportComplete = async () => {
     setMessage('')
     setLoadingOrders(true)
@@ -430,6 +290,7 @@ export function OrdersPanel({
 
   return (
     <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
+      {/* Order list controls */}
       {routeStepsOrderId === null && (
         <>
           <OrderImportButton onImportComplete={handleImportComplete} />
@@ -437,7 +298,7 @@ export function OrdersPanel({
           <div className="flex items-center justify-between gap-1">
             <button
               type="button"
-              onClick={previousDate}
+              onClick={() => onSelectDate(changeDate(selectedDate, -1))}
               aria-label="Previous day"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100"
             >
@@ -463,7 +324,7 @@ export function OrdersPanel({
 
             <button
               type="button"
-              onClick={nextDate}
+              onClick={() => onSelectDate(changeDate(selectedDate, 1))}
               aria-label="Next day"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100"
             >
@@ -481,6 +342,7 @@ export function OrdersPanel({
         </>
       )}
 
+      {/* Error message */}
       {message && (
         <output
           role="alert"
@@ -490,16 +352,17 @@ export function OrdersPanel({
         </output>
       )}
 
+      {/* Orders and route steps */}
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
         {loadingOrders ? (
           <p className="text-sm text-slate-500">Loading orders...</p>
         ) : routeStepsOrderId !== null ? (
           (() => {
-            const routeOrder = orders.find(
-              (order) => order.orderId === routeStepsOrderId,
+            const order = orders.find(
+              (item) => item.orderId === routeStepsOrderId,
             )
 
-            if (!routeOrder) {
+            if (!order) {
               return <p className="text-sm text-slate-500">Order not found.</p>
             }
 
@@ -515,11 +378,11 @@ export function OrdersPanel({
 
                 <div className="mb-3 border-b border-slate-200 pb-3">
                   <h3 className="text-sm font-bold text-slate-800">
-                    {routeOrder.orderNo ?? 'Unnamed order'}
+                    {order.orderNo ?? 'Unnamed order'}
                   </h3>
 
                   <p className="mt-1 text-xs text-slate-500">
-                    Route steps · {routeOrder.products.length} picks
+                    Route steps · {order.products.length} picks
                   </p>
                 </div>
 
@@ -534,7 +397,7 @@ export function OrdersPanel({
                     </span>
                   </div>
 
-                  {routeOrder.products.map((product, index) => {
+                  {order.products.map((product, index) => {
                     const isSelected = selectedPickIndices.includes(index)
 
                     return (
@@ -608,6 +471,7 @@ export function OrdersPanel({
                   : 'border-slate-200 bg-white'
               }`}
             >
+              {/* Order heading and time breakdown */}
               <button
                 type="button"
                 onClick={() => onSelectOrder(order)}
@@ -626,17 +490,14 @@ export function OrdersPanel({
                   </div>
 
                   <span className="shrink-0 text-sm font-bold text-slate-800">
-                    {orderTimes[order.orderId]
-                      ? formatDuration(orderTimes[order.orderId].totalTimeS)
-                      : 'Calculating...'}
+                    {formatDuration(order.pickTime.totalS)}
                   </span>
                 </div>
 
-                {orderTimes[order.orderId] && (
-                  <OrderTimeBar times={orderTimes[order.orderId]} />
-                )}
+                <OrderTimeBar pickTime={order.pickTime} />
               </button>
 
+              {/* Selected order preview */}
               {selectedOrderId === order.orderId && (
                 <div className="mt-3 border-t border-slate-200 pt-2">
                   {order.products.length > 0 ? (
