@@ -114,20 +114,12 @@ export function Racks3D({
             onClick={(e) => handleClick(e, otherBoxes)}
           >
             <boxGeometry />
-            {hasPickedIds ? (
-              <meshLambertMaterial
-                transparent
-                opacity={0.12}
-                depthWrite={false}
-              />
-            ) : (
-              <meshLambertMaterial
-                transparent={false}
-                opacity={1}
-                colorWrite={true}
-                depthWrite={true}
-              />
-            )}
+            <meshLambertMaterial
+              key={String(hasPickedIds)}
+              transparent={hasPickedIds}
+              opacity={hasPickedIds ? 0.12 : 1}
+              depthWrite={!hasPickedIds}
+            />
           </instancedMesh>
 
           {/* Hide borders of bins off the route so the route bins stand out. */}
