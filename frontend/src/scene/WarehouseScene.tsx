@@ -238,13 +238,19 @@ function PickNumberMarker({
 }
 
 // Line from the bottom of a step marker down to the top of its bin.
-function PickMarkerConnector({ points }: { points: [number, number, number][] }) {
+function PickMarkerConnector({
+  points,
+}: {
+  points: [number, number, number][]
+}) {
   const geometry = useMemo(
     () =>
       // lineSegments wants point pairs, so repeat each inner point.
       new BufferGeometry().setFromPoints(
         points
-          .flatMap((p, i) => (i === 0 || i === points.length - 1 ? [p] : [p, p]))
+          .flatMap((p, i) =>
+            i === 0 || i === points.length - 1 ? [p] : [p, p],
+          )
           .map((p) => new Vector3(...p)),
       ),
     [points],
