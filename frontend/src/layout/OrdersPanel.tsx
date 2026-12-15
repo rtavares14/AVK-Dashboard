@@ -271,10 +271,17 @@ async function loadOrdersFromApi(
 
 async function loadOrderTimes(
   orderId: number,
+  date: string,
   scenarioId: number | null,
 ): Promise<OrderTimes> {
+  const params = new URLSearchParams({ date })
+
+  if (scenarioId !== null) {
+    params.set('scenario', String(scenarioId))
+  }
+
   const result: unknown = await apiGet<unknown>(
-    `/orders/${orderId}/times${scenarioQuery(scenarioId, '?')}`,
+    `/orders/${orderId}/times?${params.toString()}`,
   )
 
   if (!isOrderTimesResponse(result)) {
@@ -327,25 +334,25 @@ function OrderTimeBar({ times }: { times: OrderTimes }) {
 }
 
 export function OrdersPanel({
-                                selectedDate,
-                                onSelectDate,
-                                selectedOrderId,
-                                selectedPickIndices,
-                                onSelectPickIndices,
-                                onSelectOrder,
-                                onImportComplete,
-                                onOrderCountChange,
-                                scenario,
+  selectedDate,
+  onSelectDate,
+  selectedOrderId,
+  selectedPickIndices,
+  onSelectPickIndices,
+  onSelectOrder,
+  onImportComplete,
+  onOrderCountChange,
+  scenario,
 }: {
-    selectedDate: string
-    onSelectDate: (date: string) => void
-    selectedOrderId: number | null
-    selectedPickIndices: number[]
-    onSelectPickIndices: (indices: number[]) => void
-    onSelectOrder: (order: PlannedOrder) => void
-    onImportComplete?: () => void
-    onOrderCountChange?: (count: number) => void
-    scenario: ScenarioDetail | null
+  selectedDate: string
+  onSelectDate: (date: string) => void
+  selectedOrderId: number | null
+  selectedPickIndices: number[]
+  onSelectPickIndices: (indices: number[]) => void
+  onSelectOrder: (order: PlannedOrder) => void
+  onImportComplete?: () => void
+  onOrderCountChange?: (count: number) => void
+  scenario: ScenarioDetail | null
 }) {
   const colours = useProductColours()
   const [routeStepsOrderId, setRouteStepsOrderId] = useState<number | null>(
@@ -389,7 +396,11 @@ export function OrdersPanel({
       const times = await Promise.all(
         result.orders.map(async (order) => {
           try {
-            const orderTime = await loadOrderTimes(order.orderId, scenarioId)
+            const orderTime = await loadOrderTimes(
+              order.orderId,
+              date,
+              scenarioId,
+            )
 
             return {
               orderId: order.orderId,
@@ -625,6 +636,11 @@ export function OrdersPanel({
                           `${product.itemNo}-${product.binCode ?? 'no-bin'}-${index}`
                         }
                         onClick={() => onSelectPickIndices([index])}
+                        aria-label={`Select pick ${index + 1}: ${
+                          product.itemNo
+                        }, ${product.description?.trim() || 'No description'}, bin ${
+                          product.binCode ?? 'not assigned'
+                        }, quantity ${product.quantity ?? 'unknown'}`}
                         aria-pressed={isSelected}
                         className={`relative ml-3 block w-[calc(100%-0.75rem)] rounded-md border-l-2 pb-2 pl-4 text-left transition-colors ${
                           isSelected

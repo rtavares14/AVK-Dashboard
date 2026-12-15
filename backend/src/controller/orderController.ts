@@ -1,8 +1,12 @@
 import type { Request, Response } from 'express'
-import { findOrderProductsOnDate } from '../datalayer/orderStore.ts'
+import {
+  findOrderDays,
+  findOrderProductsOnDate,
+} from '../datalayer/orderStore.ts'
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
+import { relocationsFor, ScenarioError } from '../service/scenarioService.ts'
 
 export function getOrders(req: Request, res: Response) {
   const date = req.query.date
@@ -62,6 +66,74 @@ export function getOrders(req: Request, res: Response) {
   })
 }
 
+export function getOrderTimes(req: Request, res: Response) {
+  const orderId = Number(req.params.orderId)
+  const { date, scenario } = req.query
+
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid order ID.',
+    })
+  }
+
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Give the day as ?date=YYYY-MM-DD.',
+    })
+  }
+
+  try {
+    const routePlan = planDayRoutes(
+      date,
+      scenario === undefined ? undefined : relocationsFor(Number(scenario)),
+    )
+
+    const order = routePlan.orders.find((item) => item.orderId === orderId)
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: `Order ${orderId} was not found for ${date}.`,
+      })
+    }
+
+    const { pickTime } = order
+
+    const times = {
+      orderId,
+      driveTimeS: pickTime.driveS - pickTime.returnDriveS,
+      pickingTimeS: pickTime.levelS + pickTime.handlingS,
+      returnTimeS: pickTime.returnDriveS + pickTime.dockS,
+      totalTimeS: pickTime.totalS,
+    }
+
+    return res.json({
+      success: true,
+      message: 'Order times estimated successfully.',
+      data: times,
+    })
+  } catch (error) {
+    if (error instanceof ScenarioError) {
+      return res.status(error.status).json({
+        success: false,
+        message: error.message,
+      })
+    }
+
+    console.error('Order time estimation error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : 'Failed to estimate order times.',
+    })
+  }
+}
+
 // Return the estimated times within the order
 export async function uploadOrders(req: Request, res: Response) {
   const fileLabel = uploadedFileName(req) ?? 'the uploaded Picks file'
@@ -107,4 +179,8 @@ export async function uploadOrders(req: Request, res: Response) {
       issues: [],
     })
   }
+}
+
+export function getOrderDays(_req: Request, res: Response) {
+  res.json({ days: findOrderDays() })
 }
