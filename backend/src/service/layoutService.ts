@@ -12,6 +12,7 @@ import {
 } from '../model/warehouseLayout.ts'
 import type { ImportIssue } from '../model/importIssue.ts'
 import { validateLayout, type ValidationResult } from './layoutValidator.ts'
+import { writeLog } from '../middleware/requestLogger.ts'
 
 type StoredRack = StoredLayout['racks'][number]
 type StoredBin = StoredLayout['bins'][number]
@@ -38,6 +39,10 @@ export function parseLayoutText(
   try {
     return { ok: true, value: JSON.parse(text) }
   } catch (error) {
+    writeLog(
+      'ERROR',
+      `parseLayoutText: Invalid JSON at line ${findErrorLine(text)}: ${error instanceof Error ? error.message : String(error)}`,
+    )
     const issue = {
       path: `line ${findErrorLine(text)}`,
       message: `is not valid JSON: ${String(error)}`,
@@ -160,15 +165,36 @@ export function importLayoutFile(
   content: string,
   fileName: string | null,
 ): ValidationResult {
+  writeLog(
+    'INFO',
+    `importLayoutFile: Starting warehouse layout import${fileName ? ` for ${fileName}` : '.'}`,
+  )
+
   const parsed = parseLayoutText(content)
-  if (!parsed.ok) return parsed
+  if (!parsed.ok) {
+    writeLog(
+      'ERROR',
+      `importLayoutFile: Layout import failed during JSON parsing. ${parsed.issues.length} issue(s) found.`,
+    )
+    return parsed
+  }
 
   const result = validateLayout(parsed.value)
   if (result.ok) saveCurrentLayout(toLayoutRecords(result.layout, fileName))
+  writeLog(
+    'INFO',
+    `importLayoutFile: Successfully imported layout "${result}".`,
+  )
+
   return result
 }
 
 export function getCurrentLayout() {
   const stored = findCurrentLayout()
+  if (!stored) {
+    writeLog('INFO', 'getCurrentLayout: No stored warehouse layout found.')
+    return undefined
+  }
+
   return stored && toWarehouseLayout(stored)
 }

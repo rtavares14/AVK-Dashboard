@@ -1,56 +1,61 @@
 import type { Request, Response } from 'express'
-import {
-  findOrderDays,
-  findOrderProductsOnDate,
-} from '../datalayer/orderStore.ts'
+import { findOrderProductsOnDate } from '../datalayer/orderStore.ts'
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
-import { estimateOrderTimes } from '../service/orderTimeService.ts'
-import { relocationsFor, ScenarioError } from '../service/scenarioService.ts'
-
-function planRoutes(date: string, scenario: unknown) {
-  return scenario === undefined
-    ? planDayRoutes(date)
-    : planDayRoutes(date, relocationsFor(Number(scenario)))
-}
+import { writeLog } from '../middleware/requestLogger.ts'
+import { planOrderRoute } from '../service/pickRouteService.ts'
 
 export function getOrders(req: Request, res: Response) {
-  const { date, scenario } = req.query
+  const date = req.query.date
+
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    writeLog('WARN', 'getOrders: Invalid or missing date parameter.')
+
     res.status(400).json({
       message: 'Give the day as ?date=YYYY-MM-DD.',
     })
     return
   }
 
-  let routePlan
   try {
-    routePlan = planRoutes(date, scenario)
-  } catch (error) {
-    if (!(error instanceof ScenarioError)) throw error
-    res.status(error.status).json({ message: error.message })
-    return
-  }
-  const productLines = findOrderProductsOnDate(date)
+    const routePlan = planDayRoutes(date)
+    const productLines = findOrderProductsOnDate(date)
 
-  // Group product lines by their parent order.
-  const productsByOrderId = new Map<number, typeof productLines>()
+    // Group product lines by their parent order.
+    const productsByOrderId = new Map<number, typeof productLines>()
 
-  for (const line of productLines) {
-    const existing = productsByOrderId.get(line.orderId) ?? []
-    existing.push(line)
-    productsByOrderId.set(line.orderId, existing)
-  }
+    for (const line of productLines) {
+      const existing = productsByOrderId.get(line.orderId) ?? []
+      existing.push(line)
+      productsByOrderId.set(line.orderId, existing)
+    }
 
-  // Add product details to each planned order.
-  res.json({
-    ...routePlan,
-    orders: routePlan.orders.map((order) => ({
+    // Add product details to each planned order.
+    const orders = routePlan.orders.map((order) => ({
       ...order,
       products: productsByOrderId.get(order.orderId) ?? [],
-    })),
-  })
+    }))
+
+    writeLog(
+      'INFO',
+      `getOrders: Retrieved ${orders.length} orders for ${date}.`,
+    )
+
+    res.json({
+      ...routePlan,
+      orders,
+    })
+  } catch (error) {
+    writeLog(
+      'ERROR',
+      `getOrders: Failed to retrieve orders for ${date}: ${error instanceof Error ? error.message : String(error)}`,
+    )
+
+    res.status(500).json({
+      message: 'Failed to retrieve orders.',
+    })
+  }
 }
 
 // Return the estimated times within the order
@@ -65,27 +70,24 @@ export function getOrderTimes(req: Request, res: Response) {
   }
 
   try {
-    const { scenario } = req.query
-    const times = estimateOrderTimes(
-      orderId,
-      scenario === undefined ? undefined : relocationsFor(Number(scenario)),
-    )
-
+    const route = planOrderRoute(orderId)
     return res.json({
       success: true,
       message: 'Order times estimated successfully.',
-      data: times,
+      data: {
+        orderId,
+        driveTimeS: route.pickTime.driveS,
+        pickingTimeS: route.pickTime.levelS + route.pickTime.handlingS,
+        returnTimeS: route.pickTime.dockS,
+        totalTimeS: route.pickTime.totalS,
+      },
     })
   } catch (error) {
-    if (error instanceof ScenarioError) {
-      return res.status(error.status).json({
-        success: false,
-        message: error.message,
-      })
-    }
-
     console.error('Order time estimation error:', error)
-
+    writeLog(
+      'ERROR',
+      `getOrderTimes: Failed to retrieve orders for ${orderId}: ${error instanceof Error ? error.message : String(error)}`,
+    )
     return res.status(500).json({
       success: false,
       message:
@@ -101,6 +103,10 @@ export async function uploadOrders(req: Request, res: Response) {
 
   // The body is only a Buffer when the file was sent as raw bytes.
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+    writeLog(
+      'WARN',
+      `uploadOrders: Import of ${fileLabel} failed: empty or invalid request body.`,
+    )
     return res.status(400).json({
       message: `Import of ${fileLabel} failed: send the Excel file as the request body.`,
       issues: [],
@@ -108,6 +114,11 @@ export async function uploadOrders(req: Request, res: Response) {
   }
 
   if (!fileLabel.toLowerCase().endsWith('.xlsx')) {
+    writeLog(
+      'WARN',
+      `uploadOrders: Import of ${fileLabel} failed: invalid file extension.`,
+    )
+
     return res.status(400).json({
       message: `Import of ${fileLabel} failed: the file must be an .xlsx file.`,
       issues: [],
@@ -118,6 +129,10 @@ export async function uploadOrders(req: Request, res: Response) {
     const result = await importOrdersFile(req.body)
 
     if (!result.ok) {
+      writeLog(
+        'WARN',
+        `uploadOrders: Import of ${fileLabel} failed validation. ${result.issues.length} issue(s) found.`,
+      )
       sendImportFailure(
         res,
         fileLabel,
@@ -126,13 +141,20 @@ export async function uploadOrders(req: Request, res: Response) {
       )
       return null
     }
-
+    writeLog(
+      'INFO',
+      `uploadOrders: Successfully imported ${result.orderCount} orders and ${result.rowsImported} rows from ${fileLabel}.`,
+    )
     return res.status(201).json({
       orderCount: result.orderCount,
       rowsImported: result.rowsImported,
     })
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('Orders import error:', error)
+    writeLog(
+      'WARN',
+      `uploadOrders: Import of ${fileLabel} failed: ${error instanceof Error ? error.message : String(error)}`,
+    )
 
     return res.status(500).json({
       message:
@@ -140,8 +162,4 @@ export async function uploadOrders(req: Request, res: Response) {
       issues: [],
     })
   }
-}
-
-export function getOrderDays(_req: Request, res: Response) {
-  res.json({ days: findOrderDays() })
 }

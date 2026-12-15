@@ -6,6 +6,7 @@ import {
 } from '../datalayer/stockStore.ts'
 import type { ImportIssue } from '../model/importIssue.ts'
 import { cellText, readSheet } from './excelReader.ts'
+import { writeLog } from '../middleware/requestLogger.ts'
 
 const ZONE_CODE = 'Zone Code'
 const BIN_CODE = 'Bin Code'
@@ -87,6 +88,10 @@ export function parseBinsFile(content: Buffer): ParseResult {
 
   if (issues.length > 0) return { ok: false, issues }
   if (records.size === 0) {
+    writeLog(
+      'WARN',
+      'parseBinsFile: No valid PICK zone records found for bins in the layout and imported items.',
+    )
     return {
       ok: false,
       issues: [
@@ -97,6 +102,10 @@ export function parseBinsFile(content: Buffer): ParseResult {
       ],
     }
   }
+  writeLog(
+    'INFO',
+    `parseBinsFile: Parsing completed. ${records.size} stock records accepted. Skipped: ${skipped.zeroQuantity} zero-quantity, ${skipped.unknownBin} unknown-bin and ${skipped.unknownItem} unknown-item rows.`,
+  )
   return { ok: true, records: [...records.values()], skipped }
 }
 
@@ -114,11 +123,20 @@ export function importBinsFile(content: Buffer):
       skipped: SkippedRows
     }
   | { ok: false; issues: ImportIssue[] } {
+  writeLog(
+    'INFO',
+    `importBinsFile: Starting stock import. File size: ${content.length} bytes.`,
+  )
+
   const parsed = parseBinsFile(content)
   if (!parsed.ok) return parsed
 
   const snapshotDate = today()
   saveStockSnapshot(snapshotDate, parsed.records)
+  writeLog(
+    'INFO',
+    `importBinsFile: Stock snapshot saved successfully for ${snapshotDate}. ${parsed.records.length} records imported. Skipped: ${parsed.skipped.zeroQuantity} zero-quantity, ${parsed.skipped.unknownBin} unknown-bin and ${parsed.skipped.unknownItem} unknown-item rows.`,
+  )
   return {
     ok: true,
     stockCount: parsed.records.length,
