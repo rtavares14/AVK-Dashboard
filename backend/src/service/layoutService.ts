@@ -183,7 +183,7 @@ export function importLayoutFile(
   if (result.ok) saveCurrentLayout(toLayoutRecords(result.layout, fileName))
   writeLog(
     'INFO',
-    `importLayoutFile: Successfully imported layout "${result}".`,
+    `importLayoutFile: Successfully imported layout.`,
   )
 
   return result
