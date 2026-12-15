@@ -181,7 +181,10 @@ export function importLayoutFile(
 
   const result = validateLayout(parsed.value)
   if (result.ok) saveCurrentLayout(toLayoutRecords(result.layout, fileName))
-  writeLog('INFO', `importLayoutFile: Successfully imported layout.`)
+  writeLog(
+    'INFO',
+    `importLayoutFile: Successfully imported layout.`,
+  )
 
   return result
 }
