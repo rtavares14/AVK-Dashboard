@@ -50,6 +50,7 @@ function parsePicksFile(content: Buffer): ParseResult {
     )
     return sheet
   }
+
   const issues: ImportIssue[] = []
   const rows: Record<string, unknown>[] = []
 
@@ -81,10 +82,6 @@ function parsePicksFile(content: Buffer): ParseResult {
   }
 
   if (issues.length > 0) {
-    writeLog(
-      'WARN',
-      `parsePicksFile: Found ${issues.length} invalid row(s): ${JSON.stringify(issues)}`,
-    )
     return { ok: false, issues }
   }
 
@@ -102,8 +99,9 @@ function parsePicksFile(content: Buffer): ParseResult {
 function toSafeString(value: unknown): string {
   if (typeof value === 'string') return value.trim()
 
-  if (typeof value === 'number' || typeof value === 'bigint')
+  if (typeof value === 'number' || typeof value === 'bigint') {
     return String(value)
+  }
 
   if (typeof value === 'boolean') return String(value)
 
@@ -164,36 +162,20 @@ export async function importOrdersFile(content: Buffer): Promise<
     'INFO',
     `importOrdersFile: Starting order import. File size: ${content.length} bytes.`,
   )
-  try {
-    const parsed = parsePicksFile(content)
 
-    if (!parsed.ok) {
-      writeLog(
-        'WARN',
-        `importOrdersFile: File validation failed. ${parsed.issues.length} issue(s) found: ${JSON.stringify(parsed.issues)}`,
-      )
-      return parsed
-    }
+  const parsed = parsePicksFile(content)
 
-    writeLog(
-      'INFO',
-      `importOrdersFile: File validation successful. ${parsed.rows.length} rows parsed.`,
-    )
+  if (!parsed.ok) return parsed
+  writeLog(
+    'INFO',
+    `importOrdersFile: File validation successful. ${parsed.rows.length} rows parsed.`,
+  )
+  const imported = importOrderRows(getDatabase(), parsed.rows)
 
-    const imported = importOrderRows(getDatabase(), parsed.rows)
-
-    return {
-      ok: true,
-      orderCount: imported.orderCount,
-      rowsImported: imported.rowsImported,
-    }
-  } catch (error: unknown) {
-    writeLog(
-      'WARN',
-      `importOrdersFile: Import failed: ${error instanceof Error ? error.message : String(error)}`,
-    )
-
-    throw error
+  return {
+    ok: true,
+    orderCount: imported.orderCount,
+    rowsImported: imported.rowsImported,
   }
 }
 

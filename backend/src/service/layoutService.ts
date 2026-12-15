@@ -38,16 +38,13 @@ export function parseLayoutText(
   writeLog('INFO', 'parseLayoutText: Successfully parsed layout JSON.')
   try {
     return { ok: true, value: JSON.parse(text) }
-  } catch (error: unknown) {
-    const line = findErrorLine(text)
-
+  } catch (error) {
     writeLog(
-      'WARN',
-      `parseLayoutText: Invalid JSON at line ${line}: ${error instanceof Error ? error.message : String(error)}`,
+      'ERROR',
+      `parseLayoutText: Invalid JSON at line ${findErrorLine(text)}: ${error instanceof Error ? error.message : String(error)}`,
     )
-
     const issue = {
-      path: `line ${line}`,
+      path: `line ${findErrorLine(text)}`,
       message: `is not valid JSON: ${String(error)}`,
     }
     return { ok: false, issues: [issue] }
@@ -173,70 +170,31 @@ export function importLayoutFile(
     `importLayoutFile: Starting warehouse layout import${fileName ? ` for ${fileName}` : '.'}`,
   )
 
-  try {
-    const parsed = parseLayoutText(content)
-
-    if (!parsed.ok) {
-      writeLog(
-        'WARN',
-        `importLayoutFile: Layout import failed during JSON parsing. ${parsed.issues.length} issue(s) found.`,
-      )
-      return parsed
-    }
-
-    const result = validateLayout(parsed.value)
-
-    if (!result.ok) {
-      writeLog(
-        'WARN',
-        `importLayoutFile: Layout validation failed. ${JSON.stringify(result)}`,
-      )
-      return result
-    }
-
-    const records = toLayoutRecords(result.layout, fileName)
-    saveCurrentLayout(records)
-
-    const rackCount = result.layout.rows.reduce(
-      (total, row) => total + row.racks.length,
-      0,
-    )
-
+  const parsed = parseLayoutText(content)
+  if (!parsed.ok) {
     writeLog(
-      'INFO',
-      `importLayoutFile: Successfully imported layout "${result.layout.name}". ${result.layout.rows.length} rows and ${rackCount} racks processed.`,
+      'ERROR',
+      `importLayoutFile: Layout import failed during JSON parsing. ${parsed.issues.length} issue(s) found.`,
     )
-
-    return result
-  } catch (error: unknown) {
-    writeLog(
-      'WARN',
-      `importLayoutFile: Layout import failed: ${error instanceof Error ? error.message : String(error)}`,
-    )
-    throw error
+    return parsed
   }
+
+  const result = validateLayout(parsed.value)
+  if (result.ok) saveCurrentLayout(toLayoutRecords(result.layout, fileName))
+  writeLog(
+    'INFO',
+    `importLayoutFile: Successfully imported layout "${result}".`,
+  )
+
+  return result
 }
 
 export function getCurrentLayout() {
-  try {
-    const stored = findCurrentLayout()
-
-    if (!stored) {
-      writeLog('INFO', 'getCurrentLayout: No stored warehouse layout found.')
-      return undefined
-    }
-
-    const layout = toWarehouseLayout(stored)
-    writeLog(
-      'INFO',
-      `getCurrentLayout: Successfully retrieved warehouse layout "${layout.name}".`,
-    )
-    return layout
-  } catch (error: unknown) {
-    writeLog(
-      'WARN',
-      `getCurrentLayout: Failed to retrieve warehouse layout: ${error instanceof Error ? error.message : String(error)}`,
-    )
-    throw error
+  const stored = findCurrentLayout()
+  if (!stored) {
+    writeLog('INFO', 'getCurrentLayout: No stored warehouse layout found.')
+    return undefined
   }
+
+  return stored && toWarehouseLayout(stored)
 }

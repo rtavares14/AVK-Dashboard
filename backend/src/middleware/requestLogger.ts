@@ -6,7 +6,7 @@ const logDirectory = path.resolve('logging')
 
 fs.mkdirSync(logDirectory, { recursive: true })
 
-type LogLevel = 'WARN' | 'INFO' | 'DEBUG'
+type LogLevel = 'WARN' | 'INFO' | 'DEBUG' | 'ERROR'
 
 const retentionDays = 30
 
@@ -35,16 +35,22 @@ function getLogFile(): string {
 
 // Automatically identify the file and line that called writeLog().
 function getLogSource(): string {
-  const stack = new Error().stack?.split('\n').slice(2) ?? []
+  const stack = new Error().stack?.split('\n').slice(1) ?? []
 
   for (const frame of stack) {
-    const match = frame.match(/([^()\s]+):(\d+):\d+\)?$/)
+    const match = frame.match(/(?:file:\/\/)?([^()\s]+):(\d+):\d+\)?$/)
 
     if (!match) {
       continue
     }
 
-    const fileName = path.basename(match[1].replace(/^file:\/\//, ''))
+    const filePath = match[1]
+    const fileName = path.basename(filePath)
+
+    // Ignore stack frames originating from this logger.
+    if (fileName === 'requestLogger.ts' || fileName === 'requestLogger.js') {
+      continue
+    }
 
     return `${fileName}:${match[2]}`
   }
@@ -61,7 +67,9 @@ function formatLog(level: LogLevel, source: string, message: string): string {
 export function writeLog(level: LogLevel, message: string): void {
   const source = getLogSource()
   const logEntry = formatLog(level, source, message)
-
+  console.log(
+    `Message written to log file from file ${source}  with: ${logEntry}`,
+  )
   void fs.promises
     .appendFile(getLogFile(), logEntry, 'utf8')
     .catch((error: unknown) => {

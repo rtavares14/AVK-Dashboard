@@ -48,7 +48,7 @@ export function getOrders(req: Request, res: Response) {
     })
   } catch (error) {
     writeLog(
-      'WARN',
+      'ERROR',
       `getOrders: Failed to retrieve orders for ${date}: ${error instanceof Error ? error.message : String(error)}`,
     )
 
@@ -84,7 +84,10 @@ export function getOrderTimes(req: Request, res: Response) {
     })
   } catch (error) {
     console.error('Order time estimation error:', error)
-
+    writeLog(
+      'ERROR',
+      `getOrderTimes: Failed to retrieve orders for ${orderId}: ${error instanceof Error ? error.message : String(error)}`,
+    )
     return res.status(500).json({
       success: false,
       message:

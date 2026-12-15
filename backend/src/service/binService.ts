@@ -127,6 +127,7 @@ export function importBinsFile(content: Buffer):
     'INFO',
     `importBinsFile: Starting stock import. File size: ${content.length} bytes.`,
   )
+
   const parsed = parseBinsFile(content)
   if (!parsed.ok) return parsed
 
