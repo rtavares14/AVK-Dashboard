@@ -702,11 +702,23 @@ test('plans the orders of a day with the placement of a scenario', async () => {
   expect((await day('&scenario=9999')).status).toBe(404)
 
   const planned = (await day(`&scenario=${plan.scenario.id}`)).body.orders[0]
-  const times = async (query: string) => {
+  const times = async (query = '') => {
+    const params = new URLSearchParams({
+      date: ORDER_DATE,
+    })
+    if (query.startsWith('?')) {
+      const extraParams = new URLSearchParams(query.slice(1))
+      extraParams.forEach((value, key) => {
+        params.set(key, value)
+      })
+    }
     const response = await fetch(
-      `${ordersUrl}/${planned.orderId}/times${query}`,
+      `${ordersUrl}/${planned.orderId}/times?${params.toString()}`,
     )
-    return { status: response.status, body: await response.json() }
+    return {
+      status: response.status,
+      body: await response.json(),
+    }
   }
   const current = (await times('')).body.data
   const moved = (await times(`?scenario=${plan.scenario.id}`)).body.data
