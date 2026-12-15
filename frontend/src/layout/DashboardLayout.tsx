@@ -5,6 +5,7 @@ import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { SideTabs, type SideTab } from './SideTabs.tsx'
 import { getTodayDate, OrdersPanel, type PlannedOrder } from './OrdersPanel.tsx'
+import { DayTotals } from '../features/dayTotals/DayTotals.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioPanel } from '../features/scenarios/ScenarioPanel.tsx'
 import { binEditView } from '../features/scenarios/binEditView.tsx'
@@ -53,6 +54,9 @@ export function DashboardLayout() {
 
   const scenarios = useScenarios(layout != null)
   const [selectedOrder, setSelectedOrder] = useState<PlannedOrder | null>(null)
+
+  // Goes up after each order import, so the day totals load again
+  const [ordersVersion, setOrdersVersion] = useState(0)
 
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
@@ -114,7 +118,14 @@ export function DashboardLayout() {
   return (
     <ProductColoursContext value={productColours}>
       <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
-        <DashboardHeader />
+        <DashboardHeader>
+          <DayTotals
+            date={selectedDate}
+            scenario={scenarios.active}
+            detail={scenarios.detail}
+            ordersVersion={ordersVersion}
+          />
+        </DashboardHeader>
 
         <div className="flex h-16 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-6">
           <ScenarioTabs
@@ -242,6 +253,9 @@ export function DashboardLayout() {
                 selectedOrderId={selectedOrder?.orderId ?? null}
                 onSelectOrder={handleSelectOrder}
                 onOrderCountChange={handleOrderCount}
+                onImportComplete={() =>
+                  setOrdersVersion((version) => version + 1)
+                }
                 scenario={scenarios.detail}
               />
             </div>
