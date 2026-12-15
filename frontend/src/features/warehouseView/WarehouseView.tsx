@@ -16,44 +16,44 @@ import { HeatmapView } from '../heatmap/HeatmapView.tsx'
 import type { View } from './ViewSwitch.tsx'
 
 interface Props {
-    view: View
-    layout: LayoutFile | null | undefined
-    binTypes: BinTypes | null
-    productType: ProductTypeId | null
-    mapLayers: MapLayersState
-    levelLimit: number | null
-    selectedOrder: PlannedOrder | null
-    selectedPickIndices: number[]
-    onSelectPickIndices: (indices: number[]) => void
-    date: string
-    onBinClick?: (binCode: string) => void
-    placement?: PlacementEntry[] | null
-    editing?: boolean
-    markers?: BinMarker[]
-    popup?: { binCode: string; content: ReactNode } | null
-    overlay?: ReactNode
-    fade?: boolean
+  view: View
+  layout: LayoutFile | null | undefined
+  binTypes: BinTypes | null
+  productType: ProductTypeId | null
+  mapLayers: MapLayersState
+  levelLimit: number | null
+  selectedOrder: PlannedOrder | null
+  selectedPickIndices: number[]
+  onSelectPickIndices: (indices: number[]) => void
+  date: string
+  onBinClick?: (binCode: string) => void
+  placement?: PlacementEntry[] | null
+  editing?: boolean
+  markers?: BinMarker[]
+  popup?: { binCode: string; content: ReactNode } | null
+  overlay?: ReactNode
+  fade?: boolean
 }
 
 // undefined means the layout is still loading
 export function WarehouseView({
-                                  view,
-                                  layout,
-                                  binTypes,
-                                  productType,
-                                  mapLayers,
-                                  levelLimit,
-                                  date,
-                                  selectedOrder,
-                                  selectedPickIndices,
-                                  onSelectPickIndices,
-                                  onBinClick,
-                                  placement,
-                                  editing,
-                                  markers,
-                                  popup,
-                                  overlay,
-                                  fade,
+  view,
+  layout,
+  binTypes,
+  productType,
+  mapLayers,
+  levelLimit,
+  date,
+  selectedOrder,
+  selectedPickIndices,
+  onSelectPickIndices,
+  onBinClick,
+  placement,
+  editing,
+  markers,
+  popup,
+  overlay,
+  fade,
 }: Props) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
@@ -92,7 +92,6 @@ export function WarehouseView({
         popup={popup}
         overlay={overlay}
         fade={fade}
-
       />
     )
   if (layout === undefined) return null

@@ -8,8 +8,20 @@ import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
 import { relocationsFor, ScenarioError } from '../service/scenarioService.ts'
 
+function planRoutes(date: string, scenario: unknown) {
+  if (scenario === undefined) {
+    return planDayRoutes(date)
+  }
+
+  if (typeof scenario !== 'string' || !/^\d+$/.test(scenario)) {
+    throw new ScenarioError(404, 'There is no such scenario.')
+  }
+
+  return planDayRoutes(date, relocationsFor(Number(scenario)))
+}
+
 export function getOrders(req: Request, res: Response) {
-  const date = req.query.date
+  const { date, scenario } = req.query
 
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     res.status(400).json({
@@ -18,7 +30,19 @@ export function getOrders(req: Request, res: Response) {
     return
   }
 
-  const routePlan = planDayRoutes(date)
+  let routePlan
+
+  try {
+    routePlan = planRoutes(date, scenario)
+  } catch (error) {
+    if (!(error instanceof ScenarioError)) throw error
+
+    res.status(error.status).json({
+      message: error.message,
+    })
+    return
+  }
+
   const productLines = findOrderProductsOnDate(date)
 
   // Group product lines by their parent order.
