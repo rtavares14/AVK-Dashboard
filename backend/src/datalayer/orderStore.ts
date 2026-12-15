@@ -34,11 +34,13 @@ export function findOrderProductsOnDate(date: string) {
 // out
 export function findOrderBinLines(orderId: number) {
   return getDatabase()
-    .select({ binCode: orderLines.binCode, itemNo: orderLines.itemNo })
+    .select({
+      binCode: orderLines.binCode,
+      itemNo: orderLines.itemNo,
+    })
     .from(orderLines)
     .where(eq(orderLines.orderId, orderId))
     .all()
-    .flatMap(({ binCode, itemNo }) => (binCode ? [{ binCode, itemNo }] : []))
 }
 
 // The last day with orders, or null when none have been imported

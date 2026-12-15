@@ -3,7 +3,7 @@ import { findOrderProductsOnDate } from '../datalayer/orderStore.ts'
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
-import { estimateOrderTimes } from '../service/orderTimeService.ts'
+import { planOrderRoute } from '../service/pickRouteService.ts'
 
 export function getOrders(req: Request, res: Response) {
   const date = req.query.date
@@ -28,12 +28,14 @@ export function getOrders(req: Request, res: Response) {
   }
 
   // Add product details to each planned order.
+  const orders = routePlan.orders.map((order) => ({
+    ...order,
+    products: productsByOrderId.get(order.orderId) ?? [],
+  }))
+
   res.json({
     ...routePlan,
-    orders: routePlan.orders.map((order) => ({
-      ...order,
-      products: productsByOrderId.get(order.orderId) ?? [],
-    })),
+    orders,
   })
 }
 
@@ -49,12 +51,20 @@ export function getOrderTimes(req: Request, res: Response) {
   }
 
   try {
-    const times = estimateOrderTimes(orderId)
-
+    const route = planOrderRoute(orderId)
     return res.json({
       success: true,
       message: 'Order times estimated successfully.',
-      data: times,
+      data: {
+        orderId,
+        driveTimeS: route.pickTime.driveS,
+        pickingTimeS:
+          route.pickTime.levelS +
+          route.pickTime.handlingS +
+          route.pickTime.unknownLocationPickS,
+        returnTimeS: route.pickTime.dockS,
+        totalTimeS: route.pickTime.totalS,
+      },
     })
   } catch (error) {
     console.error('Order time estimation error:', error)
@@ -104,7 +114,7 @@ export async function uploadOrders(req: Request, res: Response) {
       orderCount: result.orderCount,
       rowsImported: result.rowsImported,
     })
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('Orders import error:', error)
 
     return res.status(500).json({

@@ -28,6 +28,12 @@ interface PickTime {
   levelS: number
   handlingS: number
   dockS: number
+
+  // Additional time for picks at locations not in the layout
+  unknownLocationDriveS: number
+  unknownLocationReturnS: number
+  unknownLocationPickS: number
+
   totalS: number
 }
 
@@ -97,45 +103,103 @@ export function planOrderRoute(
   const { aisles, racks, bins, positionCounts, dock, dockOnAisle, settings } =
     context
   // The different items of each bin; the same item on two lines is one pick
+  // Different items at each known bin; the same item on two lines is one pick.
   const binItems = new Map<string, Set<string>>()
+
+  // Different items at each unknown location.
+  // Null bin codes are grouped together as one unspecified location.
+  const unknownLocationItems = new Map<string, Set<string>>()
+
   for (const { binCode, itemNo } of findOrderBinLines(orderId)) {
-    binItems.set(binCode, (binItems.get(binCode) ?? new Set()).add(itemNo))
+    const normalizedBinCode = binCode?.trim() || null
+    const bin = normalizedBinCode ? bins.get(normalizedBinCode) : undefined
+
+    if (!bin) {
+      const locationKey = normalizedBinCode ?? '(no bin code)'
+
+      const itemNos = unknownLocationItems.get(locationKey) ?? new Set<string>()
+
+      itemNos.add(itemNo)
+      unknownLocationItems.set(locationKey, itemNos)
+
+      continue
+    }
+
+    const itemNos = binItems.get(normalizedBinCode!) ?? new Set<string>()
+
+    itemNos.add(itemNo)
+    binItems.set(normalizedBinCode!, itemNos)
   }
 
   const stops: Stop[] = []
-  const unknownBinCodes: string[] = []
+  const unknownBinCodes = [...unknownLocationItems.keys()].filter(
+    (code) => code !== '(no bin code)',
+  )
+
   let levelS = 0
+
   for (const [binCode, itemNos] of binItems) {
-    const bin = bins.get(binCode)
-    const rack = bin && racks.get(bin.rackCode)
-    if (!bin || !rack) {
+    const bin = bins.get(binCode)!
+    const rack = racks.get(bin.rackCode)
+
+    if (!rack) {
       unknownBinCodes.push(binCode)
       continue
     }
+
     const positionLengthM = rack.lengthM / positionCounts.get(rack.code)!
+
     const binCentre = {
       x: rack.xM + rack.widthM / 2,
       y: rack.yM + (bin.position - 0.5) * positionLengthM,
     }
+
     const stopLevelS = settings.levelTimesS[bin.level - 1] ?? 0
+
     stops.push({
       binCode,
       point: stopPoint(binCentre, aisles),
       levelS: stopLevelS,
       handlingS: itemNos.size * settings.handlingTimeS,
     })
+
     levelS += stopLevelS
   }
+
+  const unknownLocationPickCount = [...unknownLocationItems.values()].reduce(
+    (sum, itemNos) => sum + itemNos.size,
+    0,
+  )
+
+  const unknownLocationDriveS =
+    unknownLocationPickCount * settings.unknownLocationDriveTimeS
+
+  const unknownLocationReturnS =
+    unknownLocationPickCount * settings.unknownLocationReturnTimeS
+
+  const unknownLocationPickS =
+    unknownLocationPickCount * settings.unknownLocationPickTimeS
   if (stops.length === 0) {
     const pickTime = {
       binCount: 0,
-      driveS: 0,
+      driveS: unknownLocationDriveS,
       levelS: 0,
       handlingS: 0,
-      dockS: 0,
-      totalS: 0,
+      dockS: unknownLocationReturnS,
+      unknownLocationDriveS,
+      unknownLocationReturnS,
+      unknownLocationPickS,
+      totalS:
+        unknownLocationDriveS + unknownLocationReturnS + unknownLocationPickS,
     }
-    return { stops, path: [], lengthM: 0, unknownBinCodes, pickTime }
+
+    return {
+      stops,
+      path: [],
+      lengthM: 0,
+      unknownBinCodes,
+      pickTime,
+    }
   }
 
   const sequence = strategy(stops)
@@ -163,17 +227,24 @@ export function planOrderRoute(
   }
 
   // The dock counts once per order
-  const driveS = lengthM / settings.forkliftSpeedMS
+  const driveS = lengthM / settings.forkliftSpeedMS + unknownLocationDriveS
+
   const handlingS = stops.reduce((sum, stop) => sum + stop.handlingS, 0)
-  const dockS = settings.dockTimeS
+
+  const dockS = settings.dockTimeS + unknownLocationReturnS
+
   const pickTime = {
     binCount: stops.length,
     driveS,
     levelS,
     handlingS,
     dockS,
-    totalS: driveS + levelS + handlingS + dockS,
+    unknownLocationDriveS,
+    unknownLocationReturnS,
+    unknownLocationPickS,
+    totalS: driveS + levelS + handlingS + dockS + unknownLocationPickS,
   }
+
   return { stops: sequence, path, lengthM, unknownBinCodes, pickTime }
 }
 

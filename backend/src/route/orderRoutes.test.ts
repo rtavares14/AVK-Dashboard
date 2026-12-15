@@ -77,17 +77,24 @@ test('serves the route and pick time of every order of the day', async () => {
     ['SO1', 'SO2'],
   )
   // SO1: 15 m at 0.93 m/s + level 2 + one bin + dock
-  const so1 = 15 / 0.93 + 6 + 15 + 45
+  // Plus one unknown location: 3 s drive + 3 s return + 1 s picking
+  const so1 = 15 / 0.93 + 6 + 15 + 45 + 7
+
   expect(day.orders[0].lengthM).toBeCloseTo(15)
   expect(
     day.orders[0].stops.map((stop: { binCode: string }) => stop.binCode),
   ).toEqual(['A-01-1-2'])
   expect(day.orders[0].path.length).toBeGreaterThan(0)
   expect(day.orders[0].pickTime.totalS).toBeCloseTo(so1)
-  // SO2 only has a bin the layout does not have
-  expect(day.orders[1].pickTime.totalS).toBe(0)
+
+  // SO2 only has a bin the layout does not have.
+  // One unknown location: 3 s drive + 3 s return + 1 s picking.
+  expect(day.orders[1].pickTime.totalS).toBe(7)
   expect(day.orders[1].unknownBinCodes).toEqual(['OPSLAG'])
-  expect(day.totalS).toBeCloseTo(so1)
+
+  const so2 = 7
+
+  expect(day.totalS).toBeCloseTo(so1 + so2)
 })
 
 test('answers 400 without a valid date', async () => {
