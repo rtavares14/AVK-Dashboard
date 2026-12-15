@@ -22,6 +22,9 @@ const newSettings: SettingsInput = {
   colourMixed: '#555555',
   heatmapMediumFrom: 5,
   heatmapHighFrom: 20,
+  unknownLocationDriveTimeS: 10,
+  unknownLocationReturnTimeS: 15,
+  unknownLocationPickTimeS: 20,
 }
 
 beforeAll(() => {
@@ -56,6 +59,9 @@ test('serves the defaults before anything is saved', async () => {
     colourA: '#93c2b0',
     levelHeightM: 1.2,
     heatmapHighFrom: 20,
+    unknownLocationDriveTimeS: 3,
+    unknownLocationReturnTimeS: 3,
+    unknownLocationPickTimeS: 1,
   })
 })
 
@@ -83,10 +89,15 @@ test('rejects wrong values and keeps the saved ones', async () => {
 test('resets every value to the database defaults', async () => {
   const response = await fetch(`${settingsUrl}/reset`, { method: 'POST' })
   const defaults = await response.json()
+
   expect(defaults).toMatchObject({
     id: 1,
     forkliftSpeedMS: 0.93,
     levelHeightM: 1.2,
+    unknownLocationDriveTimeS: 3,
+    unknownLocationReturnTimeS: 3,
+    unknownLocationPickTimeS: 1,
   })
+
   expect(await fetchSettings()).toEqual(defaults)
 })

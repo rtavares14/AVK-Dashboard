@@ -6,32 +6,20 @@ import {
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
-import { estimateOrderTimes } from '../service/orderTimeService.ts'
-import { relocationsFor, ScenarioError } from '../service/scenarioService.ts'
-
-function planRoutes(date: string, scenario: unknown) {
-  return scenario === undefined
-    ? planDayRoutes(date)
-    : planDayRoutes(date, relocationsFor(Number(scenario)))
-}
+import { planOrderRoute } from '../service/pickRouteService.ts'
+import {ScenarioError} from "../service/scenarioService.ts";
 
 export function getOrders(req: Request, res: Response) {
-  const { date, scenario } = req.query
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    res.status(400).json({
-      message: 'Give the day as ?date=YYYY-MM-DD.',
-    })
-    return
-  }
+    const date = req.query.date
 
-  let routePlan
-  try {
-    routePlan = planRoutes(date, scenario)
-  } catch (error) {
-    if (!(error instanceof ScenarioError)) throw error
-    res.status(error.status).json({ message: error.message })
-    return
-  }
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        res.status(400).json({
+            message: 'Give the day as ?date=YYYY-MM-DD.',
+        })
+        return
+    }
+
+  const routePlan = planDayRoutes(date)
   const productLines = findOrderProductsOnDate(date)
 
   // Group product lines by their parent order.
@@ -44,12 +32,14 @@ export function getOrders(req: Request, res: Response) {
   }
 
   // Add product details to each planned order.
+  const orders = routePlan.orders.map((order) => ({
+    ...order,
+    products: productsByOrderId.get(order.orderId) ?? [],
+  }))
+
   res.json({
     ...routePlan,
-    orders: routePlan.orders.map((order) => ({
-      ...order,
-      products: productsByOrderId.get(order.orderId) ?? [],
-    })),
+    orders,
   })
 }
 
@@ -65,16 +55,20 @@ export function getOrderTimes(req: Request, res: Response) {
   }
 
   try {
-    const { scenario } = req.query
-    const times = estimateOrderTimes(
-      orderId,
-      scenario === undefined ? undefined : relocationsFor(Number(scenario)),
-    )
-
+    const route = planOrderRoute(orderId)
     return res.json({
       success: true,
       message: 'Order times estimated successfully.',
-      data: times,
+      data: {
+        orderId,
+        driveTimeS: route.pickTime.driveS,
+        pickingTimeS:
+          route.pickTime.levelS +
+          route.pickTime.handlingS +
+          route.pickTime.unknownLocationPickS,
+        returnTimeS: route.pickTime.dockS,
+        totalTimeS: route.pickTime.totalS,
+      },
     })
   } catch (error) {
     if (error instanceof ScenarioError) {

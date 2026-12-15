@@ -14,6 +14,9 @@ export interface Settings {
   colourMixed: string
   heatmapMediumFrom: number
   heatmapHighFrom: number
+  unknownLocationDriveTimeS: number
+  unknownLocationReturnTimeS: number
+  unknownLocationPickTimeS: number
 }
 
 // The backend sends the row id too, but does not accept it back

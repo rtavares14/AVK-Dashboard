@@ -1,4 +1,3 @@
-// What the settings page may save
 import { z } from 'zod'
 
 const seconds = z.number().nonnegative()
@@ -21,6 +20,9 @@ export const settingsSchema = z
     colourMixed: colour,
     heatmapMediumFrom: z.number().nonnegative(),
     heatmapHighFrom: z.number().nonnegative(),
+    unknownLocationDriveTimeS: seconds,
+    unknownLocationReturnTimeS: seconds,
+    unknownLocationPickTimeS: seconds,
   })
   .refine((s) => s.heatmapHighFrom > s.heatmapMediumFrom, {
     path: ['heatmapHighFrom'],
