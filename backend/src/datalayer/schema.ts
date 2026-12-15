@@ -238,4 +238,13 @@ export const settings = sqliteTable('Settings', {
   colourMixed: text('colour_mixed').notNull().default('#d99d8b'),
   heatmapMediumFrom: real('heatmap_medium_from').notNull().default(5),
   heatmapHighFrom: real('heatmap_high_from').notNull().default(20),
+  unknownLocationDriveTimeS: real('unknown_location_drive_time_s')
+    .notNull()
+    .default(3),
+  unknownLocationReturnTimeS: real('unknown_location_return_time_s')
+    .notNull()
+    .default(3),
+  unknownLocationPickTimeS: real('unknown_location_pick_time_s')
+    .notNull()
+    .default(1),
 })

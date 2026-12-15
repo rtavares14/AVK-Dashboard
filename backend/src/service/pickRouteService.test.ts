@@ -128,17 +128,24 @@ test('visits each bin once, in bin code order, along the aisles', () => {
 test('estimates the pick time from the default settings', () => {
   const { pickTime } = planOrderRoute(1)
 
-  // 42.2 m at 0.93 m/s
-  expect(pickTime.driveS).toBeCloseTo(42.2 / 0.93)
-  expect(pickTime.returnDriveS).toBeCloseTo(9.55 / 0.93)
+  // 42.2 m at 0.93 m/s, plus 6 seconds for two unknown locations
+  expect(pickTime.driveS).toBeCloseTo(42.2 / 0.93 + 6)
+
   // Only A-01-1-2 is above the ground level: 6 s for level 2
   expect(pickTime.levelS).toBe(6)
-  // 15 s per item per bin: A-01-1-2 has items 1001 (on two lines, so once)
-  // and 1002, the other bins one item each; SHIP is not in the layout
+
+  // 15 s per item per known bin
   expect(pickTime.binCount).toBe(3)
   expect(pickTime.handlingS).toBe(60)
-  expect(pickTime.dockS).toBe(45)
-  expect(pickTime.totalS).toBeCloseTo(42.2 / 0.93 + 6 + 60 + 45)
+
+  // 45 s dock time plus 6 seconds return time for unknown locations
+  expect(pickTime.dockS).toBe(51)
+
+  expect(pickTime.unknownLocationDriveS).toBe(6)
+  expect(pickTime.unknownLocationReturnS).toBe(6)
+  expect(pickTime.unknownLocationPickS).toBe(2)
+
+  expect(pickTime.totalS).toBeCloseTo(42.2 / 0.93 + 6 + 6 + 60 + 51 + 2)
 })
 
 test('gives each stop the time spent there', () => {
@@ -168,11 +175,23 @@ test('an order with only unknown bins takes no time', () => {
     .insert(orderLines)
     .values({ orderId: 3, itemNo: '1001', binCode: 'OPSLAG' })
     .run()
-  expect(planOrderRoute(3).pickTime.totalS).toBe(0)
+
+  const route = planOrderRoute(3)
+
+  expect(route.stops).toEqual([])
+  expect(route.path).toEqual([])
+  expect(route.lengthM).toBe(0)
+  expect(route.unknownBinCodes).toEqual(['OPSLAG'])
+
+  expect(route.pickTime.unknownLocationDriveS).toBe(3)
+  expect(route.pickTime.unknownLocationReturnS).toBe(3)
+  expect(route.pickTime.unknownLocationPickS).toBe(1)
+  expect(route.pickTime.totalS).toBe(7)
 })
 
 test('an order without known bins has no route', () => {
   database.insert(orders).values({ id: 2, orderNo: 'SO2' }).run()
+
   expect(planOrderRoute(2)).toEqual({
     stops: [],
     path: [],
@@ -185,6 +204,9 @@ test('an order without known bins has no route', () => {
       levelS: 0,
       handlingS: 0,
       dockS: 0,
+      unknownLocationDriveS: 0,
+      unknownLocationReturnS: 0,
+      unknownLocationPickS: 0,
       totalS: 0,
     },
   })
