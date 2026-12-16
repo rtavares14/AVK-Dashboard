@@ -61,15 +61,13 @@ function getLogSource(): string {
 // Format the log messages so they follow this template: [YYYY-MM-DD HH:MM:SS] [LOGLEVEL] [FILENAME:LINE] message
 // e.g. [2026-12-14 10:52:01] [INFO] [requestLogger.ts:60] Logging initialised
 function formatLog(level: LogLevel, source: string, message: string): string {
-  return `[${getDate()} ${getTime()}] [${level}] [${source}] ${message}\n`
+  return `[${getDate()} ${getTime()}] [${level}] [${source}] ${message}`
 }
 
 export function writeLog(level: LogLevel, message: string): void {
   const source = getLogSource()
   const logEntry = formatLog(level, source, message)
-  console.log(
-    `Message written to log file from file ${source}  with: ${logEntry}`,
-  )
+  console.log(logEntry)
   void fs.promises
     .appendFile(getLogFile(), logEntry, 'utf8')
     .catch((error: unknown) => {
