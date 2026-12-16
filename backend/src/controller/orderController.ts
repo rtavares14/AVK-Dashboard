@@ -62,10 +62,7 @@ export function getOrders(req: Request, res: Response) {
     orders: routePlan.orders.map((order) => {
       const products = productsByOrderId.get(order.orderId) ?? []
 
-      writeLog(
-        'INFO',
-        `getOrders: Retrieved ${products.length} orders.`,
-      )
+      writeLog('INFO', `getOrders: Retrieved ${products.length} orders.`)
 
       // Assign each bin its position in the planned route.
       const stopOrder = new Map(
@@ -168,7 +165,6 @@ export function getOrderTimes(req: Request, res: Response) {
     })
   }
 }
-
 
 export async function uploadOrders(req: Request, res: Response) {
   const fileLabel = uploadedFileName(req) ?? 'the uploaded Picks file'
