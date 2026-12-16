@@ -7,9 +7,11 @@ import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
 import { relocationsFor, ScenarioError } from '../service/scenarioService.ts'
+import { writeLog } from '../middleware/requestLogger.ts'
 
 function planRoutes(date: string, scenario: unknown) {
   if (scenario === undefined) {
+    writeLog('WARN', 'getOrders: Invalid or missing scenario parameter.')
     return planDayRoutes(date)
   }
 
@@ -59,6 +61,8 @@ export function getOrders(req: Request, res: Response) {
     ...routePlan,
     orders: routePlan.orders.map((order) => {
       const products = productsByOrderId.get(order.orderId) ?? []
+
+      writeLog('INFO', `getOrders: Retrieved ${products.length} orders.`)
 
       // Assign each bin its position in the planned route.
       const stopOrder = new Map(
@@ -140,6 +144,10 @@ export function getOrderTimes(req: Request, res: Response) {
     })
   } catch (error) {
     if (error instanceof ScenarioError) {
+      writeLog(
+        'ERROR',
+        `getOrderTimes: Failed to retrieve orders for ${orderId}: ${error instanceof Error ? error.message : String(error)}`,
+      )
       return res.status(error.status).json({
         success: false,
         message: error.message,
@@ -158,12 +166,15 @@ export function getOrderTimes(req: Request, res: Response) {
   }
 }
 
-// Return the estimated times within the order
 export async function uploadOrders(req: Request, res: Response) {
   const fileLabel = uploadedFileName(req) ?? 'the uploaded Picks file'
 
   // The body is only a Buffer when the file was sent as raw bytes.
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+    writeLog(
+      'WARN',
+      `uploadOrders: Import of ${fileLabel} failed: empty or invalid request body.`,
+    )
     return res.status(400).json({
       message: `Import of ${fileLabel} failed: send the Excel file as the request body.`,
       issues: [],
@@ -171,6 +182,11 @@ export async function uploadOrders(req: Request, res: Response) {
   }
 
   if (!fileLabel.toLowerCase().endsWith('.xlsx')) {
+    writeLog(
+      'WARN',
+      `uploadOrders: Import of ${fileLabel} failed: invalid file extension.`,
+    )
+
     return res.status(400).json({
       message: `Import of ${fileLabel} failed: the file must be an .xlsx file.`,
       issues: [],
@@ -181,6 +197,10 @@ export async function uploadOrders(req: Request, res: Response) {
     const result = await importOrdersFile(req.body)
 
     if (!result.ok) {
+      writeLog(
+        'WARN',
+        `uploadOrders: Import of ${fileLabel} failed validation. ${result.issues.length} issue(s) found.`,
+      )
       sendImportFailure(
         res,
         fileLabel,
@@ -189,13 +209,20 @@ export async function uploadOrders(req: Request, res: Response) {
       )
       return null
     }
-
+    writeLog(
+      'INFO',
+      `uploadOrders: Successfully imported ${result.orderCount} orders and ${result.rowsImported} rows from ${fileLabel}.`,
+    )
     return res.status(201).json({
       orderCount: result.orderCount,
       rowsImported: result.rowsImported,
     })
   } catch (error) {
     console.error('Orders import error:', error)
+    writeLog(
+      'WARN',
+      `uploadOrders: Import of ${fileLabel} failed: ${error instanceof Error ? error.message : String(error)}`,
+    )
 
     return res.status(500).json({
       message:
