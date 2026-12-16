@@ -240,11 +240,11 @@ export const settings = sqliteTable('Settings', {
   heatmapHighFrom: real('heatmap_high_from').notNull().default(20),
   unknownLocationDriveTimeS: real('unknown_location_drive_time_s')
     .notNull()
-    .default(3),
+    .default(180),
   unknownLocationReturnTimeS: real('unknown_location_return_time_s')
     .notNull()
-    .default(3),
+    .default(180),
   unknownLocationPickTimeS: real('unknown_location_pick_time_s')
     .notNull()
-    .default(1),
+    .default(60),
 })

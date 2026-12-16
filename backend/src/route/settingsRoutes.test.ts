@@ -59,9 +59,9 @@ test('serves the defaults before anything is saved', async () => {
     colourA: '#93c2b0',
     levelHeightM: 1.2,
     heatmapHighFrom: 20,
-    unknownLocationDriveTimeS: 3,
-    unknownLocationReturnTimeS: 3,
-    unknownLocationPickTimeS: 1,
+    unknownLocationDriveTimeS: 180,
+    unknownLocationReturnTimeS: 180,
+    unknownLocationPickTimeS: 60,
   })
 })
 
@@ -94,9 +94,9 @@ test('resets every value to the database defaults', async () => {
     id: 1,
     forkliftSpeedMS: 0.93,
     levelHeightM: 1.2,
-    unknownLocationDriveTimeS: 3,
-    unknownLocationReturnTimeS: 3,
-    unknownLocationPickTimeS: 1,
+    unknownLocationDriveTimeS: 180,
+    unknownLocationReturnTimeS: 180,
+    unknownLocationPickTimeS: 60,
   })
 
   expect(await fetchSettings()).toEqual(defaults)
