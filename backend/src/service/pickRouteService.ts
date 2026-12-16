@@ -271,7 +271,10 @@ export function planOrderRoute(
       totalS:
         unknownLocationDriveS + unknownLocationReturnS + unknownLocationPickS,
     }
-
+    writeLog(
+      'INFO',
+      `planOrderRoute: Route calculated for order ${orderId}. ${stops.length} stops, ${unknownBinCodes.length} unknown bins and ${(pickTime.totalS * 1000).toFixed(2)}ms estimated picking time.`,
+    )
     return {
       stops,
       path: [],
@@ -279,11 +282,6 @@ export function planOrderRoute(
       unknownBinCodes,
       pickTime,
     }
-    writeLog(
-      'INFO',
-      `planOrderRoute: Route calculated for order ${orderId}. ${stops.length} stops, ${unknownBinCodes.length} unknown bins and ${(pickTime.totalS * 1000).toFixed(2)}ms estimated picking time.`,
-    )
-    return { stops, path: [], lengthM: 0, unknownBinCodes, pickTime }
   }
 
   const sequence = strategy(stops)
