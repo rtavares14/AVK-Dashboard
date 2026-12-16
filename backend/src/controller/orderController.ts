@@ -3,23 +3,37 @@ import {
   findOrderDays,
   findOrderProductsOnDate,
 } from '../datalayer/orderStore.ts'
-import { planDayRoutes } from '../service/pickRouteService.ts'
+import { byBinCode, planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
 import { planOrderRoute } from '../service/pickRouteService.ts'
-import {ScenarioError} from "../service/scenarioService.ts";
+import { relocationsFor, ScenarioError } from '../service/scenarioService.ts'
+import { loadPlanContext } from '../service/pickRouteService.ts'
+import { sendError } from './scenarioController.ts'
+
+function planRoutes(date: string, scenario: unknown) {
+  return scenario === undefined
+    ? planDayRoutes(date)
+    : planDayRoutes(date, relocationsFor(Number(scenario)))
+}
 
 export function getOrders(req: Request, res: Response) {
-    const date = req.query.date
+  const { date, scenario } = req.query
 
-    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        res.status(400).json({
-            message: 'Give the day as ?date=YYYY-MM-DD.',
-        })
-        return
-    }
-
-  const routePlan = planDayRoutes(date)
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    res.status(400).json({
+      message: 'Give the day as ?date=YYYY-MM-DD.',
+    })
+    return
+  }
+  let routePlan
+  try {
+    routePlan = planRoutes(date, scenario)
+  } catch (error) {
+    if (!(error instanceof ScenarioError)) throw error
+    res.status(error.status).json({ message: error.message })
+    return
+  }
   const productLines = findOrderProductsOnDate(date)
 
   // Group product lines by their parent order.
@@ -45,48 +59,53 @@ export function getOrders(req: Request, res: Response) {
 
 // Return the estimated times within the order
 export function getOrderTimes(req: Request, res: Response) {
-  const orderId = Number(req.params.orderId)
-
-  if (!Number.isInteger(orderId) || orderId <= 0) {
-    return res.status(400).json({
-      success: false,
-      message: 'Invalid order ID.',
-    })
-  }
-
   try {
-    const route = planOrderRoute(orderId)
-    return res.json({
-      success: true,
-      message: 'Order times estimated successfully.',
-      data: {
-        orderId,
-        driveTimeS: route.pickTime.driveS,
-        pickingTimeS:
-          route.pickTime.levelS +
-          route.pickTime.handlingS +
-          route.pickTime.unknownLocationPickS,
-        returnTimeS: route.pickTime.dockS,
-        totalTimeS: route.pickTime.totalS,
-      },
-    })
-  } catch (error) {
-    if (error instanceof ScenarioError) {
-      return res.status(error.status).json({
+    const orderId = Number(req.params.orderId)
+
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return res.status(400).json({
         success: false,
-        message: error.message,
+        message: 'Invalid order ID.',
       })
     }
 
-    console.error('Order time estimation error:', error)
+    const scenario = req.query.scenario
 
-    return res.status(500).json({
-      success: false,
-      message:
-        error instanceof Error
-          ? error.message
-          : 'Failed to estimate order times.',
+    let route
+
+    if (scenario === undefined) {
+      route = planOrderRoute(orderId)
+    } else {
+      if (typeof scenario !== 'string' || !/^\d+$/.test(scenario)) {
+        return res.status(404).json({
+          success: false,
+          message: 'There is no such scenario.',
+        })
+      }
+
+      const context = loadPlanContext(relocationsFor(Number(scenario)))
+
+      route = planOrderRoute(orderId, byBinCode, context)
+    }
+
+    const { pickTime } = route
+
+    const data = {
+      orderId,
+      driveTimeS: pickTime.driveS,
+      pickingTimeS:
+        pickTime.levelS + pickTime.handlingS + pickTime.unknownLocationPickS,
+      returnTimeS: pickTime.dockS,
+      totalTimeS: pickTime.totalS,
+    }
+
+    return res.json({
+      success: true,
+      message: 'Order times calculated successfully.',
+      data,
     })
+  } catch (error) {
+    return sendError(res, error)
   }
 }
 

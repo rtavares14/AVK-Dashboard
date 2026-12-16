@@ -560,7 +560,7 @@ export function OrdersPanel({
               aria-pressed={selectedOrderId === order.orderId}
               className={`w-full rounded-lg border p-3 text-left transition-colors ${
                 selectedOrderId === order.orderId
-                  ? 'border-orange-500 bg-orange-50'
+                  ? 'border-blue-500 bg-blue-50'
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
@@ -641,7 +641,7 @@ export function OrdersPanel({
                               <span>·</span>
                               <span>
                                 {product.description?.trim() ||
-                                  'No description'}
+                                  ''}
                               </span>
                             </p>
 
