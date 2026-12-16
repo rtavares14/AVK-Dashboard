@@ -128,8 +128,8 @@ test('visits each bin once, in bin code order, along the aisles', () => {
 test('estimates the pick time from the default settings', () => {
   const { pickTime } = planOrderRoute(1)
 
-  // 42.2 m at 0.93 m/s, plus 180 seconds per unknown location.
-  expect(pickTime.driveS).toBeCloseTo(42.2 / 0.93 + 360)
+  // Outbound driving: total known route minus return distance.
+  expect(pickTime.driveS + pickTime.returnDriveS).toBeCloseTo(42.2 / 0.93)
 
   // Only A-01-1-2 is above ground level: 6 seconds for level 2.
   expect(pickTime.levelS).toBe(6)
@@ -138,15 +138,18 @@ test('estimates the pick time from the default settings', () => {
   expect(pickTime.binCount).toBe(3)
   expect(pickTime.handlingS).toBe(60)
 
-  // 45 seconds dock time plus 360 seconds return time for unknown locations.
-  expect(pickTime.dockS).toBe(405)
+  // Dock time only.
+  expect(pickTime.dockS).toBe(45)
 
   // Two unknown locations, each with a 180-second penalty.
   expect(pickTime.unknownLocationDriveS).toBe(360)
   expect(pickTime.unknownLocationReturnS).toBe(360)
   expect(pickTime.unknownLocationPickS).toBe(120)
 
-  expect(pickTime.totalS).toBeCloseTo(42.2 / 0.93 + 360 + 6 + 60 + 405 + 120)
+  // Total known driving time plus picking, dock and unknown penalties.
+  expect(pickTime.totalS).toBeCloseTo(
+    42.2 / 0.93 + 6 + 60 + 45 + 360 + 360 + 120,
+  )
 })
 
 test('gives each stop the time spent there', () => {
