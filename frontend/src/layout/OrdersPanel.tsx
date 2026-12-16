@@ -80,6 +80,18 @@ function getProductTypeColor(
   return colours[productType.id]
 }
 
+function getBinLocation(binCode: string | null): string {
+  if (!binCode) return 'Location unavailable'
+
+  const [aisle, bay, level] = binCode.trim().split('-')
+
+  if (!aisle || !bay || !level) {
+    return 'Location unavailable'
+  }
+
+  return `Aisle ${aisle}, bay ${bay}, level ${level}`
+}
+
 export function getTodayDate(): string {
   const today = new Date()
   const year = today.getFullYear()
@@ -259,10 +271,17 @@ async function loadOrdersFromApi(
 
 async function loadOrderTimes(
   orderId: number,
+  date: string,
   scenarioId: number | null,
 ): Promise<OrderTimes> {
+  const params = new URLSearchParams({ date })
+
+  if (scenarioId !== null) {
+    params.set('scenario', String(scenarioId))
+  }
+
   const result: unknown = await apiGet<unknown>(
-    `/orders/${orderId}/times${scenarioQuery(scenarioId, '?')}`,
+    `/orders/${orderId}/times?${params.toString()}`,
   )
 
   if (!isOrderTimesResponse(result)) {
@@ -318,6 +337,8 @@ export function OrdersPanel({
   selectedDate,
   onSelectDate,
   selectedOrderId,
+  selectedPickIndices,
+  onSelectPickIndices,
   onSelectOrder,
   onImportComplete,
   onOrderCountChange,
@@ -326,13 +347,17 @@ export function OrdersPanel({
   selectedDate: string
   onSelectDate: (date: string) => void
   selectedOrderId: number | null
+  selectedPickIndices: number[]
+  onSelectPickIndices: (indices: number[]) => void
   onSelectOrder: (order: PlannedOrder) => void
   onImportComplete?: () => void
   onOrderCountChange?: (count: number) => void
   scenario: ScenarioDetail | null
 }) {
   const colours = useProductColours()
-
+  const [routeStepsOrderId, setRouteStepsOrderId] = useState<number | null>(
+    null,
+  )
   const [orders, setOrders] = useState<PlannedOrder[]>([])
   const [loadingOrders, setLoadingOrders] = useState(true)
   const [loadedDate, setLoadedDate] = useState<string | null>(null)
@@ -371,7 +396,11 @@ export function OrdersPanel({
       const times = await Promise.all(
         result.orders.map(async (order) => {
           try {
-            const orderTime = await loadOrderTimes(order.orderId, scenarioId)
+            const orderTime = await loadOrderTimes(
+              order.orderId,
+              date,
+              scenarioId,
+            )
 
             return {
               orderId: order.orderId,
@@ -492,52 +521,56 @@ export function OrdersPanel({
 
   return (
     <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
-      <OrderImportButton onImportComplete={handleImportComplete} />
+      {routeStepsOrderId === null && (
+        <>
+          <OrderImportButton onImportComplete={handleImportComplete} />
 
-      <div className="flex items-center justify-between gap-1">
-        <button
-          type="button"
-          onClick={previousDate}
-          aria-label="Previous day"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100"
-        >
-          &#8592;
-        </button>
+          <div className="flex items-center justify-between gap-1">
+            <button
+              type="button"
+              onClick={previousDate}
+              aria-label="Previous day"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100"
+            >
+              &#8592;
+            </button>
 
-        <div className="min-w-0 flex-1 text-center">
-          <label
-            htmlFor="orders-date"
-            className="block text-xs font-semibold text-slate-800"
-          >
-            {formatDate(selectedDate)}
-          </label>
+            <div className="min-w-0 flex-1 text-center">
+              <label
+                htmlFor="orders-date"
+                className="block text-xs font-semibold text-slate-800"
+              >
+                {formatDate(selectedDate)}
+              </label>
+
+              <input
+                id="orders-date"
+                type="date"
+                value={selectedDate}
+                onChange={(event) => onSelectDate(event.target.value)}
+                className="mt-1 max-w-full rounded border border-slate-200 px-2 py-1 text-xs"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={nextDate}
+              aria-label="Next day"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100"
+            >
+              &#8594;
+            </button>
+          </div>
 
           <input
-            id="orders-date"
-            type="date"
-            value={selectedDate}
-            onChange={(event) => onSelectDate(event.target.value)}
-            className="mt-1 max-w-full rounded border border-slate-200 px-2 py-1 text-xs"
+            type="search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Search order, product or bin"
+            className="h-9 min-w-0 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-800"
           />
-        </div>
-
-        <button
-          type="button"
-          onClick={nextDate}
-          aria-label="Next day"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-lg text-slate-700 hover:bg-slate-100"
-        >
-          &#8594;
-        </button>
-      </div>
-
-      <input
-        type="search"
-        value={searchTerm}
-        onChange={(event) => setSearchTerm(event.target.value)}
-        placeholder="Search order, product or bin"
-        className="h-9 min-w-0 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-800"
-      />
+        </>
+      )}
 
       {message && (
         <output
@@ -551,20 +584,129 @@ export function OrdersPanel({
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
         {loadingOrders && loadedDate !== selectedDate ? (
           <p className="text-sm text-slate-500">Loading orders...</p>
+        ) : routeStepsOrderId !== null ? (
+          (() => {
+            const routeOrder = orders.find(
+              (order) => order.orderId === routeStepsOrderId,
+            )
+
+            if (!routeOrder) {
+              return <p className="text-sm text-slate-500">Order not found.</p>
+            }
+
+            return (
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <button
+                  type="button"
+                  onClick={() => setRouteStepsOrderId(null)}
+                  className="mb-4 text-sm font-semibold text-blue-800 hover:text-blue-600"
+                >
+                  ← Go back to all orders
+                </button>
+
+                <div className="mb-3 border-b border-slate-200 pb-3">
+                  <h3 className="text-sm font-bold text-slate-800">
+                    {routeOrder.orderNo ?? 'Unnamed order'}
+                  </h3>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    Route steps · {routeOrder.products.length} picks
+                  </p>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-blue-800 text-blue-800">
+                      <span className="h-2 w-2 rounded-full bg-blue-800" />
+                    </span>
+
+                    <span className="text-xs font-bold text-slate-800">
+                      Start at loading dock
+                    </span>
+                  </div>
+
+                  {routeOrder.products.map((product, index) => {
+                    const isSelected = selectedPickIndices.includes(index)
+
+                    return (
+                      <button
+                        type="button"
+                        key={
+                          product.lineId ??
+                          `${product.itemNo}-${product.binCode ?? 'no-bin'}-${index}`
+                        }
+                        onClick={() => onSelectPickIndices([index])}
+                        aria-label={`Select pick ${index + 1}: ${
+                          product.itemNo
+                        }, ${product.description?.trim() || 'No description'}, bin ${
+                          product.binCode ?? 'not assigned'
+                        }, quantity ${product.quantity ?? 'unknown'}`}
+                        aria-pressed={isSelected}
+                        className={`relative ml-3 block w-[calc(100%-0.75rem)] rounded-md border-l-2 pb-2 pl-4 text-left transition-colors ${
+                          isSelected
+                            ? 'border-blue-600 bg-blue-50'
+                            : 'border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span
+                          className={`absolute -left-3.25 top-0 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs font-bold ${
+                            isSelected
+                              ? 'border-blue-600 bg-blue-600'
+                              : 'border-blue-600 bg-white'
+                          }`}
+                        >
+                          <span
+                            className={
+                              isSelected ? 'text-white' : 'text-blue-600'
+                            }
+                          >
+                            {index + 1}
+                          </span>
+                        </span>
+
+                        <div className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1 break-all text-xs font-bold text-slate-800">
+                            {product.binCode ?? 'No bin assigned'}
+                          </span>
+
+                          <span className="shrink-0 text-xs font-semibold text-slate-700">
+                            Take {product.quantity ?? '—'}
+                          </span>
+                        </div>
+
+                        <div className="ml-8 mt-1 space-y-1 text-xs text-slate-600">
+                          <p>{getBinLocation(product.binCode)}</p>
+
+                          <p>
+                            <span className="font-semibold text-slate-700">
+                              {product.itemNo}
+                            </span>{' '}
+                            {product.description?.trim() || ''}
+                          </p>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })()
         ) : filteredOrders.length > 0 ? (
           filteredOrders.map((order) => (
-            <button
-              type="button"
+            <div
               key={order.orderId}
-              onClick={() => onSelectOrder(order)}
-              aria-pressed={selectedOrderId === order.orderId}
-              className={`w-full rounded-lg border p-3 text-left transition-colors ${
+              className={`w-full rounded-lg border p-3 transition-colors ${
                 selectedOrderId === order.orderId
-                  ? 'border-orange-500 bg-orange-50'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
+                  ? 'border-blue-500 bg-blue-50'
+                  : 'border-slate-200 bg-white'
               }`}
             >
-              <div>
+              <button
+                type="button"
+                onClick={() => onSelectOrder(order)}
+                aria-pressed={selectedOrderId === order.orderId}
+                className="w-full text-left"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <h3 className="text-sm font-bold text-slate-800">
@@ -596,70 +738,73 @@ export function OrdersPanel({
                 {orderTimes[order.orderId] && (
                   <OrderTimeBar times={orderTimes[order.orderId]} />
                 )}
-              </div>
+              </button>
 
               {selectedOrderId === order.orderId && (
                 <div className="mt-3 border-t border-slate-200 pt-2">
                   {order.products.length > 0 ? (
-                    <div className="divide-y divide-slate-200">
-                      {order.products.map((product, index) => {
-                        const typeColor = getProductTypeColor(
-                          product.valueClass,
-                          colours,
-                        )
+                    <>
+                      <div className="divide-y divide-slate-200">
+                        {order.products.slice(0, 3).map((product, index) => {
+                          const typeColor = getProductTypeColor(
+                            product.valueClass,
+                            colours,
+                          )
 
-                        return (
-                          <div
-                            key={
-                              product.lineId ??
-                              `${product.itemNo}-${product.binCode ?? 'no-bin'}-${index}`
-                            }
-                            className="py-2 text-xs"
-                          >
-                            <p className="flex items-center gap-2 font-bold text-slate-800">
+                          return (
+                            <div
+                              key={
+                                product.lineId ??
+                                `${product.itemNo}-${product.binCode ?? 'no-bin'}-${index}`
+                              }
+                              className="flex items-center gap-2 py-2 text-xs"
+                            >
                               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
                                 {index + 1}
                               </span>
 
-                              {product.binCode ?? 'No bin assigned'}
-                            </p>
+                              {typeColor && (
+                                <span
+                                  aria-hidden="true"
+                                  className="h-3 w-3 shrink-0 rounded-sm border border-black/10"
+                                  style={{ backgroundColor: typeColor }}
+                                />
+                              )}
 
-                            <p className="mt-1 flex flex-wrap items-center gap-x-1 text-slate-600">
-                              <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-                                {typeColor && (
-                                  <span
-                                    aria-hidden="true"
-                                    className="inline-block h-3 w-3 shrink-0 rounded-sm border border-black/10"
-                                    style={{ backgroundColor: typeColor }}
-                                  />
-                                )}
-                                Type {product.valueClass ?? 'Unknown'}
+                              <span className="min-w-0 flex-1 truncate font-semibold text-slate-800">
+                                {product.binCode ?? 'No bin assigned'}
                               </span>
 
-                              <span>·</span>
-                              <span>{product.itemNo}</span>
-                              <span>·</span>
-                              <span>
-                                {product.description?.trim() ||
-                                  'No description'}
+                              <span className="shrink-0 font-semibold text-slate-600">
+                                Take {product.quantity ?? '—'}
                               </span>
-                            </p>
+                            </div>
+                          )
+                        })}
+                      </div>
 
-                            <p className="mt-1 text-slate-500">
-                              Quantity: {product.quantity ?? '—'}
-                            </p>
-                          </div>
-                        )
-                      })}
-                    </div>
+                      {order.products.length > 3 && (
+                        <p className="mt-2 text-xs font-semibold text-slate-500">
+                          + {order.products.length - 3} more stops
+                        </p>
+                      )}
+                    </>
                   ) : (
                     <p className="py-2 text-xs text-slate-500">
                       No picks recorded for this order.
                     </p>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => setRouteStepsOrderId(order.orderId)}
+                    className="mt-3 w-full rounded-lg border border-blue-900 bg-blue-900 px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-blue-950 hover:bg-blue-950"
+                  >
+                    Show route steps
+                  </button>
                 </div>
               )}
-            </button>
+            </div>
           ))
         ) : (
           <p className="text-sm text-slate-500">

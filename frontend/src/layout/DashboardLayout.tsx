@@ -42,7 +42,7 @@ export function DashboardLayout() {
   })
 
   const [levelChoice, setLevelLimit] = useState<number | null>(null)
-
+  const [selectedPickIndices, setSelectedPickIndices] = useState<number[]>([])
   const levelCount = layout ? maxLevels(layout) : 0
 
   // A newly imported layout may have fewer levels than the one picked.
@@ -110,9 +110,15 @@ export function DashboardLayout() {
   }
 
   function handleSelectOrder(order: PlannedOrder) {
-    setSelectedOrder((current) =>
-      current?.orderId === order.orderId ? null : order,
-    )
+    setSelectedOrder((current) => {
+      if (current?.orderId === order.orderId) {
+        setSelectedPickIndices([])
+        return null
+      }
+
+      setSelectedPickIndices([])
+      return order
+    })
   }
 
   return (
@@ -223,6 +229,9 @@ export function DashboardLayout() {
                 productType={productType}
                 mapLayers={mapLayers}
                 levelLimit={levelLimit}
+                selectedOrder={selectedOrder}
+                selectedPickIndices={selectedPickIndices}
+                onSelectPickIndices={setSelectedPickIndices}
                 date={selectedDate}
                 onBinClick={scenarios.clickBin}
                 placement={scenarios.detail?.placement ?? null}
@@ -251,6 +260,8 @@ export function DashboardLayout() {
                 selectedDate={selectedDate}
                 onSelectDate={setSelectedDate}
                 selectedOrderId={selectedOrder?.orderId ?? null}
+                selectedPickIndices={selectedPickIndices}
+                onSelectPickIndices={setSelectedPickIndices}
                 onSelectOrder={handleSelectOrder}
                 onOrderCountChange={handleOrderCount}
                 onImportComplete={() =>

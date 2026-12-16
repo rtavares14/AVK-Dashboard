@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react'
 import { useProductColours } from '../../state/productColours.ts'
 import { WarehouseScene } from '../../scene/WarehouseScene.tsx'
 import { parseLayout } from '../../scene/floorPlan.ts'
+import type { PlannedOrder } from '../../layout/OrdersPanel.tsx'
 import type { BinMarker } from '../../scene/BinOverlay.tsx'
 import type { MapLayersState } from '../MapLayers.tsx'
 import type { LayoutFile } from '../../services/layoutService.ts'
@@ -21,6 +22,9 @@ interface Props {
   productType: ProductTypeId | null
   mapLayers: MapLayersState
   levelLimit: number | null
+  selectedOrder: PlannedOrder | null
+  selectedPickIndices: number[]
+  onSelectPickIndices: (indices: number[]) => void
   date: string
   onBinClick?: (binCode: string) => void
   placement?: PlacementEntry[] | null
@@ -31,6 +35,7 @@ interface Props {
   fade?: boolean
 }
 
+// undefined means the layout is still loading
 export function WarehouseView({
   view,
   layout,
@@ -39,6 +44,9 @@ export function WarehouseView({
   mapLayers,
   levelLimit,
   date,
+  selectedOrder,
+  selectedPickIndices,
+  onSelectPickIndices,
   onBinClick,
   placement,
   editing,
@@ -74,6 +82,9 @@ export function WarehouseView({
         colors={colors}
         mapLayers={mapLayers}
         levelLimit={levelLimit}
+        selectedOrder={selectedOrder}
+        selectedPickIndices={selectedPickIndices}
+        onSelectPickIndices={onSelectPickIndices}
         onBinClick={onBinClick}
         placement={placement}
         editing={editing}
