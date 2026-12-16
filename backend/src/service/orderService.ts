@@ -4,6 +4,7 @@ import type { AppDatabase } from '../datalayer/database.ts'
 import { items, orderLines, orders } from '../datalayer/schema.ts'
 import type { ImportIssue } from '../model/importIssue.ts'
 import { cellText, readSheet } from './excelReader.ts'
+import { writeLog } from '../middleware/requestLogger.ts'
 
 const SOURCE_NO = 'Source No.'
 const ZONE_CODE = 'Zone Code'
@@ -44,7 +45,13 @@ type ParseResult =
 function parsePicksFile(content: Buffer): ParseResult {
   const sheet = readSheet(content, REQUIRED_COLUMNS)
 
-  if (!sheet.ok) return sheet
+  if (!sheet.ok) {
+    writeLog(
+      'WARN',
+      `parsePicksFile: Spreadsheet structure validation failed: ${JSON.stringify(sheet)}`,
+    )
+    return sheet
+  }
 
   const issues: ImportIssue[] = []
   const rows: Record<string, unknown>[] = []
@@ -81,12 +88,13 @@ function parsePicksFile(content: Buffer): ParseResult {
   }
 
   if (rows.length === 0) {
+    writeLog('WARN', 'parsePicksFile: Spreadsheet contains no valid data rows.')
     return {
       ok: false,
       issues: [{ path: 'file', message: 'has no data rows' }],
     }
   }
-
+  writeLog('INFO', `parsePicksFile: Successfully parsed ${rows.length} rows.`)
   return { ok: true, rows }
 }
 
@@ -152,10 +160,18 @@ export async function importOrdersFile(content: Buffer): Promise<
       issues: ImportIssue[]
     }
 > {
+  writeLog(
+    'INFO',
+    `importOrdersFile: Starting order import. File size: ${content.length} bytes.`,
+  )
+
   const parsed = parsePicksFile(content)
 
   if (!parsed.ok) return parsed
-
+  writeLog(
+    'INFO',
+    `importOrdersFile: File validation successful. ${parsed.rows.length} rows parsed.`,
+  )
   const imported = importOrderRows(getDatabase(), parsed.rows)
 
   return {
@@ -172,12 +188,19 @@ function importOrderRows(
   orderCount: number
   rowsImported: number
 } {
+  writeLog(
+    'INFO',
+    `importOrderRows: Starting database import for ${picks.length} spreadsheet rows.`,
+  )
   return db.transaction((tx) => {
     const itemMap = new Map<
       string,
       { itemNo: string; description: string | null; valueClass: string | null }
     >()
-
+    writeLog(
+      'INFO',
+      `importOrderRows: Processing ${itemMap.size} unique items.`,
+    )
     function addItem(
       itemNoValue: unknown,
       descriptionValue?: unknown,
@@ -253,6 +276,10 @@ function importOrderRows(
 
       orderGroups.get(groupKey)?.rows.push(row)
     }
+    writeLog(
+      'INFO',
+      `importOrderRows: Identified ${orderGroups.size} order group(s).`,
+    )
 
     let ordersImported = 0
     let orderLinesImported = 0
@@ -341,7 +368,10 @@ function importOrderRows(
         orderLinesImported++
       }
     }
-
+    writeLog(
+      'INFO',
+      `importOrderRows: Database transaction completed. ${ordersImported} orders and ${orderLinesImported} order lines imported. ${itemMap.size} unique items processed.`,
+    )
     return {
       orderCount: ordersImported,
       rowsImported: itemMap.size + ordersImported + orderLinesImported,
