@@ -128,24 +128,25 @@ test('visits each bin once, in bin code order, along the aisles', () => {
 test('estimates the pick time from the default settings', () => {
   const { pickTime } = planOrderRoute(1)
 
-  // 42.2 m at 0.93 m/s, plus 6 seconds for two unknown locations
-  expect(pickTime.driveS).toBeCloseTo(42.2 / 0.93 + 6)
+  // 42.2 m at 0.93 m/s, plus 180 seconds per unknown location.
+  expect(pickTime.driveS).toBeCloseTo(42.2 / 0.93 + 360)
 
-  // Only A-01-1-2 is above the ground level: 6 s for level 2
+  // Only A-01-1-2 is above ground level: 6 seconds for level 2.
   expect(pickTime.levelS).toBe(6)
 
-  // 15 s per item per known bin
+  // 15 seconds per item per known bin.
   expect(pickTime.binCount).toBe(3)
   expect(pickTime.handlingS).toBe(60)
 
-  // 45 s dock time plus 6 seconds return time for unknown locations
-  expect(pickTime.dockS).toBe(51)
+  // 45 seconds dock time plus 360 seconds return time for unknown locations.
+  expect(pickTime.dockS).toBe(405)
 
-  expect(pickTime.unknownLocationDriveS).toBe(6)
-  expect(pickTime.unknownLocationReturnS).toBe(6)
-  expect(pickTime.unknownLocationPickS).toBe(2)
+  // Two unknown locations, each with a 180-second penalty.
+  expect(pickTime.unknownLocationDriveS).toBe(360)
+  expect(pickTime.unknownLocationReturnS).toBe(360)
+  expect(pickTime.unknownLocationPickS).toBe(120)
 
-  expect(pickTime.totalS).toBeCloseTo(42.2 / 0.93 + 6 + 6 + 60 + 51 + 2)
+  expect(pickTime.totalS).toBeCloseTo(42.2 / 0.93 + 360 + 6 + 60 + 405 + 120)
 })
 
 test('gives each stop the time spent there', () => {
@@ -184,10 +185,10 @@ test('an order with only unknown bins takes the configured extra time', () => {
   expect(route.lengthM).toBe(0)
   expect(route.unknownBinCodes).toEqual(['OPSLAG'])
 
-  expect(route.pickTime.unknownLocationDriveS).toBe(3)
-  expect(route.pickTime.unknownLocationReturnS).toBe(3)
-  expect(route.pickTime.unknownLocationPickS).toBe(1)
-  expect(route.pickTime.totalS).toBe(7)
+  expect(route.pickTime.unknownLocationDriveS).toBe(180)
+  expect(route.pickTime.unknownLocationReturnS).toBe(180)
+  expect(route.pickTime.unknownLocationPickS).toBe(60)
+  expect(route.pickTime.totalS).toBe(420)
 })
 
 test('an order without known bins has no route', () => {

@@ -108,19 +108,29 @@ export function planOrderRoute(
 
   // Different items at each unknown location.
   // Null bin codes are grouped together as one unspecified location.
-  const unknownLocationItems = new Map<string, Set<string>>()
+  const unknownLocationItems = new Map<
+    string,
+    {
+      binCode: string | null
+      itemNos: Set<string>
+    }
+  >()
 
   for (const { binCode, itemNo } of findOrderBinLines(orderId)) {
     const normalizedBinCode = binCode?.trim() || null
     const bin = normalizedBinCode ? bins.get(normalizedBinCode) : undefined
 
     if (!bin) {
-      const locationKey = normalizedBinCode ?? '(no bin code)'
+      const locationName = normalizedBinCode
+      const locationKey = locationName?.toUpperCase() ?? ''
 
-      const itemNos = unknownLocationItems.get(locationKey) ?? new Set<string>()
+      const location = unknownLocationItems.get(locationKey) ?? {
+        binCode: locationName,
+        itemNos: new Set<string>(),
+      }
 
-      itemNos.add(itemNo)
-      unknownLocationItems.set(locationKey, itemNos)
+      location.itemNos.add(itemNo)
+      unknownLocationItems.set(locationKey, location)
 
       continue
     }
@@ -132,8 +142,8 @@ export function planOrderRoute(
   }
 
   const stops: Stop[] = []
-  const unknownBinCodes = [...unknownLocationItems.keys()].filter(
-    (code) => code !== '(no bin code)',
+  const unknownBinCodes = [...unknownLocationItems.values()].flatMap(
+    ({ binCode }) => (binCode === null ? [] : [binCode]),
   )
 
   let levelS = 0
@@ -166,19 +176,24 @@ export function planOrderRoute(
     levelS += stopLevelS
   }
 
+  // Each distinct unknown location incurs one drive and return penalty.
+  const unknownLocationCount = unknownLocationItems.size
+
+  // Each distinct item at an unknown location incurs one picking penalty.
   const unknownLocationPickCount = [...unknownLocationItems.values()].reduce(
-    (sum, itemNos) => sum + itemNos.size,
+    (sum, location) => sum + location.itemNos.size,
     0,
   )
 
   const unknownLocationDriveS =
-    unknownLocationPickCount * settings.unknownLocationDriveTimeS
+    unknownLocationCount * settings.unknownLocationDriveTimeS
 
   const unknownLocationReturnS =
-    unknownLocationPickCount * settings.unknownLocationReturnTimeS
+    unknownLocationCount * settings.unknownLocationReturnTimeS
 
   const unknownLocationPickS =
     unknownLocationPickCount * settings.unknownLocationPickTimeS
+
   if (stops.length === 0) {
     const pickTime = {
       binCount: 0,
