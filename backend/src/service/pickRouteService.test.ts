@@ -170,8 +170,9 @@ test('uses the strategy it is given', () => {
   ])
 })
 
-test('an order with only unknown bins takes no time', () => {
+test('an order with only unknown bins takes the configured extra time', () => {
   database.insert(orders).values({ id: 3, orderNo: 'SO3' }).run()
+
   database
     .insert(orderLines)
     .values({ orderId: 3, itemNo: '1001', binCode: 'OPSLAG' })
