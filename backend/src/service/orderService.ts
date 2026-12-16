@@ -16,6 +16,8 @@ const QUANTITY = 'Quantity'
 const ENTRY_TYPE = 'Entry Type'
 const LOCATION_CODE = 'Location Code'
 
+const EXCLUDED_ITEM_NOS = new Set(['VRACHTKOSTEN01', 'VRACHTKOSTEN02'])
+
 const REQUIRED_COLUMNS = [
   REGISTERING_DATE,
   ENTRY_TYPE,
@@ -228,7 +230,9 @@ function importOrderRows(
       const binCode = toSafeString(row[BIN_CODE])
 
       // Ignore OUT rows because they are the counterpart of an existing pick.
-      if (binCode.toUpperCase() === 'OUT') {
+      const itemNo = normalizeItemNo(row[ITEM_NO]).toUpperCase()
+
+      if (binCode.toUpperCase() === 'OUT' || EXCLUDED_ITEM_NOS.has(itemNo)) {
         continue
       }
 

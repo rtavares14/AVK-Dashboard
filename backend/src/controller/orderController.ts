@@ -127,9 +127,16 @@ export function getOrderTimes(req: Request, res: Response) {
 
     const times = {
       orderId,
-      driveTimeS: pickTime.driveS - pickTime.returnDriveS,
-      pickingTimeS: pickTime.levelS + pickTime.handlingS,
-      returnTimeS: pickTime.returnDriveS + pickTime.dockS,
+      driveTimeS: pickTime.driveS + pickTime.unknownLocationDriveS,
+
+      pickingTimeS:
+        pickTime.levelS + pickTime.handlingS + pickTime.unknownLocationPickS,
+
+      returnTimeS:
+        pickTime.returnDriveS +
+        pickTime.dockS +
+        pickTime.unknownLocationReturnS,
+
       totalTimeS: pickTime.totalS,
     }
 

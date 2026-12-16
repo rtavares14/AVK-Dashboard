@@ -238,8 +238,8 @@ export function planOrderRoute(
   if (stops.length === 0) {
     const pickTime = {
       binCount: 0,
-      driveS: unknownLocationDriveS,
-      returnDriveS: unknownLocationReturnS,
+      driveS: 0,
+      returnDriveS: 0,
       levelS: 0,
       handlingS: 0,
       dockS: 0,
@@ -284,10 +284,10 @@ export function planOrderRoute(
   const returnLengthM = pathLength([...legs.at(-1)!, dock])
 
   // The dock counts once per order
-  const driveS = lengthM / settings.forkliftSpeedMS + unknownLocationDriveS
+  const driveS = lengthM / settings.forkliftSpeedMS
+  const dockS = settings.dockTimeS
   const returnDriveS = returnLengthM / settings.forkliftSpeedMS
   const handlingS = stops.reduce((sum, stop) => sum + stop.handlingS, 0)
-  const dockS = settings.dockTimeS + unknownLocationReturnS
 
   const pickTime = {
     binCount: stops.length,
@@ -299,7 +299,15 @@ export function planOrderRoute(
     unknownLocationDriveS,
     unknownLocationReturnS,
     unknownLocationPickS,
-    totalS: driveS + levelS + handlingS + dockS + unknownLocationPickS,
+    totalS:
+      driveS +
+      returnDriveS +
+      levelS +
+      handlingS +
+      dockS +
+      unknownLocationDriveS +
+      unknownLocationReturnS +
+      unknownLocationPickS,
   }
 
   return { stops: sequence, path, lengthM, unknownBinCodes, pickTime }
