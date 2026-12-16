@@ -35,7 +35,7 @@ export function parseLayoutText(
   content: string,
 ): { ok: true; value: unknown } | { ok: false; issues: ImportIssue[] } {
   const text = content.replace(BYTE_ORDER_MARK, '')
-
+  writeLog('INFO', 'parseLayoutText: Successfully parsed layout JSON.')
   try {
     return { ok: true, value: JSON.parse(text) }
   } catch (error) {
