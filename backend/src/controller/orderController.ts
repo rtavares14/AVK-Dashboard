@@ -6,17 +6,23 @@ import {
 import { planDayRoutes } from '../service/pickRouteService.ts'
 import { importOrdersFile } from '../service/orderService.ts'
 import { sendImportFailure, uploadedFileName } from './importResponse.ts'
-import { estimateOrderTimes } from '../service/orderTimeService.ts'
 import { relocationsFor, ScenarioError } from '../service/scenarioService.ts'
 
 function planRoutes(date: string, scenario: unknown) {
-  return scenario === undefined
-    ? planDayRoutes(date)
-    : planDayRoutes(date, relocationsFor(Number(scenario)))
+  if (scenario === undefined) {
+    return planDayRoutes(date)
+  }
+
+  if (typeof scenario !== 'string' || !/^\d+$/.test(scenario)) {
+    throw new ScenarioError(404, 'There is no such scenario.')
+  }
+
+  return planDayRoutes(date, relocationsFor(Number(scenario)))
 }
 
 export function getOrders(req: Request, res: Response) {
   const { date, scenario } = req.query
+
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     res.status(400).json({
       message: 'Give the day as ?date=YYYY-MM-DD.',
@@ -25,13 +31,18 @@ export function getOrders(req: Request, res: Response) {
   }
 
   let routePlan
+
   try {
     routePlan = planRoutes(date, scenario)
   } catch (error) {
     if (!(error instanceof ScenarioError)) throw error
-    res.status(error.status).json({ message: error.message })
+
+    res.status(error.status).json({
+      message: error.message,
+    })
     return
   }
+
   const productLines = findOrderProductsOnDate(date)
 
   // Group product lines by their parent order.
@@ -43,19 +54,45 @@ export function getOrders(req: Request, res: Response) {
     productsByOrderId.set(line.orderId, existing)
   }
 
-  // Add product details to each planned order.
+  // Add product details to each planned order, following its route sequence.
   res.json({
     ...routePlan,
-    orders: routePlan.orders.map((order) => ({
-      ...order,
-      products: productsByOrderId.get(order.orderId) ?? [],
-    })),
+    orders: routePlan.orders.map((order) => {
+      const products = productsByOrderId.get(order.orderId) ?? []
+
+      // Assign each bin its position in the planned route.
+      const stopOrder = new Map(
+        order.stops.map((stop, index) => [stop.binCode.trim(), index]),
+      )
+
+      // Sort product lines so that products from the same bin stay together.
+      const sortedProducts = products
+        .map((product, originalIndex) => ({
+          product,
+          originalIndex,
+        }))
+        .sort((a, b) => {
+          const aPosition =
+            stopOrder.get(a.product.binCode?.trim() ?? '') ?? Infinity
+
+          const bPosition =
+            stopOrder.get(b.product.binCode?.trim() ?? '') ?? Infinity
+
+          return aPosition - bPosition || a.originalIndex - b.originalIndex
+        })
+        .map(({ product }) => product)
+
+      return {
+        ...order,
+        products: sortedProducts,
+      }
+    }),
   })
 }
 
-// Return the estimated times within the order
 export function getOrderTimes(req: Request, res: Response) {
   const orderId = Number(req.params.orderId)
+  const { date, scenario } = req.query
 
   if (!Number.isInteger(orderId) || orderId <= 0) {
     return res.status(400).json({
@@ -64,12 +101,37 @@ export function getOrderTimes(req: Request, res: Response) {
     })
   }
 
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Give the day as ?date=YYYY-MM-DD.',
+    })
+  }
+
   try {
-    const { scenario } = req.query
-    const times = estimateOrderTimes(
-      orderId,
+    const routePlan = planDayRoutes(
+      date,
       scenario === undefined ? undefined : relocationsFor(Number(scenario)),
     )
+
+    const order = routePlan.orders.find((item) => item.orderId === orderId)
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: `Order ${orderId} was not found for ${date}.`,
+      })
+    }
+
+    const { pickTime } = order
+
+    const times = {
+      orderId,
+      driveTimeS: pickTime.driveS - pickTime.returnDriveS,
+      pickingTimeS: pickTime.levelS + pickTime.handlingS,
+      returnTimeS: pickTime.returnDriveS + pickTime.dockS,
+      totalTimeS: pickTime.totalS,
+    }
 
     return res.json({
       success: true,
@@ -96,6 +158,7 @@ export function getOrderTimes(req: Request, res: Response) {
   }
 }
 
+// Return the estimated times within the order
 export async function uploadOrders(req: Request, res: Response) {
   const fileLabel = uploadedFileName(req) ?? 'the uploaded Picks file'
 

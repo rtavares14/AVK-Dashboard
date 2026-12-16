@@ -76,7 +76,7 @@ export function OrderImportButton({
             : 'bg-blue-900 text-white hover:bg-blue-800'
         }`}
       >
-        {loading ? 'Importing picks...' : 'Import picks'}
+        {loading ? 'Importing picks from the database.' : 'Import picks'}
       </button>
 
       {message && <output className="text-sm text-slate-600">{message}</output>}

@@ -5,6 +5,7 @@ import { DashboardHeader } from './DashboardHeader.tsx'
 import { Panel } from './Panel.tsx'
 import { SideTabs, type SideTab } from './SideTabs.tsx'
 import { getTodayDate, OrdersPanel, type PlannedOrder } from './OrdersPanel.tsx'
+import { DayTotals } from '../features/dayTotals/DayTotals.tsx'
 import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioPanel } from '../features/scenarios/ScenarioPanel.tsx'
 import { binEditView } from '../features/scenarios/binEditView.tsx'
@@ -41,7 +42,7 @@ export function DashboardLayout() {
   })
 
   const [levelChoice, setLevelLimit] = useState<number | null>(null)
-
+  const [selectedPickIndices, setSelectedPickIndices] = useState<number[]>([])
   const levelCount = layout ? maxLevels(layout) : 0
 
   // A newly imported layout may have fewer levels than the one picked.
@@ -53,6 +54,9 @@ export function DashboardLayout() {
 
   const scenarios = useScenarios(layout != null)
   const [selectedOrder, setSelectedOrder] = useState<PlannedOrder | null>(null)
+
+  // Goes up after each order import, so the day totals load again
+  const [ordersVersion, setOrdersVersion] = useState(0)
 
   const itemsImport = useFileImport(async (file) => {
     const { itemCount } = await importItems(file)
@@ -106,15 +110,28 @@ export function DashboardLayout() {
   }
 
   function handleSelectOrder(order: PlannedOrder) {
-    setSelectedOrder((current) =>
-      current?.orderId === order.orderId ? null : order,
-    )
+    setSelectedOrder((current) => {
+      if (current?.orderId === order.orderId) {
+        setSelectedPickIndices([])
+        return null
+      }
+
+      setSelectedPickIndices([])
+      return order
+    })
   }
 
   return (
     <ProductColoursContext value={productColours}>
       <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
-        <DashboardHeader />
+        <DashboardHeader>
+          <DayTotals
+            date={selectedDate}
+            scenario={scenarios.active}
+            detail={scenarios.detail}
+            ordersVersion={ordersVersion}
+          />
+        </DashboardHeader>
 
         <div className="flex h-16 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-6">
           <ScenarioTabs
@@ -212,6 +229,9 @@ export function DashboardLayout() {
                 productType={productType}
                 mapLayers={mapLayers}
                 levelLimit={levelLimit}
+                selectedOrder={selectedOrder}
+                selectedPickIndices={selectedPickIndices}
+                onSelectPickIndices={setSelectedPickIndices}
                 date={selectedDate}
                 onBinClick={scenarios.clickBin}
                 placement={scenarios.detail?.placement ?? null}
@@ -240,8 +260,13 @@ export function DashboardLayout() {
                 selectedDate={selectedDate}
                 onSelectDate={setSelectedDate}
                 selectedOrderId={selectedOrder?.orderId ?? null}
+                selectedPickIndices={selectedPickIndices}
+                onSelectPickIndices={setSelectedPickIndices}
                 onSelectOrder={handleSelectOrder}
                 onOrderCountChange={handleOrderCount}
+                onImportComplete={() =>
+                  setOrdersVersion((version) => version + 1)
+                }
                 scenario={scenarios.detail}
               />
             </div>
