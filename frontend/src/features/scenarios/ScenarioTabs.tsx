@@ -159,11 +159,7 @@ export function ScenarioTabs({
         disabled={scenarios.length < 2}
         aria-pressed={comparing}
         onClick={onCompare}
-        className={`${BUTTON} ml-auto ${
-          comparing
-            ? 'bg-blue-900 text-white'
-            : 'border border-slate-300 text-slate-900 hover:bg-slate-50'
-        }`}
+        className={`${BUTTON} ml-auto border border-slate-300 text-slate-900`}
       >
         Compare scenarios
       </button>
