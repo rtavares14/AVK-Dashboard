@@ -1,4 +1,4 @@
-import { apiRequest } from './apiClient.ts'
+import { apiGet, apiRequest } from './apiClient.ts'
 
 export interface OrderImportResponse {
   orderCount: number
@@ -35,4 +35,9 @@ export async function importOrders(file: File): Promise<OrderImportResponse> {
   }
 
   return result
+}
+
+// Days that have imported orders, newest first, as YYYY-MM-DD
+export function getOrderDays(): Promise<{ days: string[] }> {
+  return apiGet('/orders/days')
 }

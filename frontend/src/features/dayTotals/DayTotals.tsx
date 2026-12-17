@@ -8,7 +8,7 @@ import { useDayPickingTimes } from './useDayPickingTimes.ts'
 const NO_VALUE = '—'
 
 // 5578 s becomes "1h 33m", rounded to the minute
-function formatHoursMinutes(seconds: number): string {
+export function formatHoursMinutes(seconds: number): string {
   const minutes = Math.round(seconds / 60)
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }

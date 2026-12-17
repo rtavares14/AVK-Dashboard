@@ -204,9 +204,11 @@ function isOrderTimesResponse(value: unknown): value is OrderTimesResponse {
   )
 }
 
-function formatDuration(seconds: number): string {
-  const minutes = Math.floor(seconds / 60)
-  const remainingSeconds = Math.round(seconds % 60)
+export function formatDuration(seconds: number): string {
+  // Round first, so 119.6 s is "2m 0s" and not "1m 60s"
+  const rounded = Math.round(seconds)
+  const minutes = Math.floor(rounded / 60)
+  const remainingSeconds = rounded % 60
 
   if (minutes === 0) return `${remainingSeconds}s`
 
