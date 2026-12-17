@@ -13,3 +13,6 @@ backend/data/
 *.db
 
 .DS_Store
+
+# logs
+backend/logging/
