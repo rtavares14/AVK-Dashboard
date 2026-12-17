@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { getDatabase } from '../datalayer/database.ts'
 import type { AppDatabase } from '../datalayer/database.ts'
 import { items, orderLines, orders } from '../datalayer/schema.ts'
@@ -201,6 +201,16 @@ function importOrderRows(
     `importOrderRows: Starting database import for ${picks.length} spreadsheet rows.`,
   )
   return db.transaction((tx) => {
+    // A chosen day gets exactly the orders of this file.
+    if (date !== undefined) {
+      const onDay = tx
+        .select({ id: orders.id })
+        .from(orders)
+        .where(eq(orders.pickDate, date))
+      tx.delete(orderLines).where(inArray(orderLines.orderId, onDay)).run()
+      tx.delete(orders).where(eq(orders.pickDate, date)).run()
+    }
+
     const itemMap = new Map<
       string,
       { itemNo: string; description: string | null; valueClass: string | null }

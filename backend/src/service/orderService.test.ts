@@ -83,3 +83,28 @@ test('a given date replaces the Registering Date of every order', async () => {
     database.instance.select({ pickDate: orders.pickDate }).from(orders).all(),
   ).toContainEqual({ pickDate: '2026-03-02' })
 })
+
+test('importing onto a day replaces the orders already on it', async () => {
+  database.instance = openDatabase(':memory:')
+  runMigrations(database.instance)
+
+  const fileWith = (order: string, entryNo: number) => {
+    const workbook = utils.book_new()
+    const row = { ...pick(entryNo, 'PICK', 'A-01-1-1'), 'Source No.': order }
+    utils.book_append_sheet(workbook, utils.json_to_sheet([row]), 'Sheet1')
+    return write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer
+  }
+
+  await importOrdersFile(fileWith('SO1', 10), '2026-03-02')
+  await importOrdersFile(fileWith('SO2', 11), '2026-03-02')
+
+  expect(
+    database.instance.select({ orderNo: orders.orderNo }).from(orders).all(),
+  ).toEqual([{ orderNo: 'SO2' }])
+  expect(
+    database.instance
+      .select({ entryNo: orderLines.entryNo })
+      .from(orderLines)
+      .all(),
+  ).toEqual([{ entryNo: 11 }])
+})
