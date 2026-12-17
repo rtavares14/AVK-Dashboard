@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import type { ViewLink } from '../../scene/CameraController.tsx'
+import type { DetailMode } from '../../scene/DetailSwitch.tsx'
 import { loadOrdersFromApi } from '../../layout/OrdersPanel.tsx'
 import type { LayoutFile } from '../../services/layoutService.ts'
 import { getOrderDays } from '../../services/orderImportService.ts'
@@ -30,6 +32,11 @@ export function ComparePage({ scenarios, activeId, layout }: Props) {
   const [leftId, setLeftId] = useState(baseline?.id ?? scenarios[0].id)
   const [rightId, setRightId] = useState(other?.id ?? scenarios[1].id)
 
+  // Both 3D views share one camera and detail level, so they always show the same spot
+  const [link] = useState<ViewLink>(() => ({ leader: null, views: new Map() }))
+  const [mode, setMode] = useState<DetailMode>('auto')
+  const sync = { link, mode, onModeChange: setMode }
+
   const days = useLoad('days', getOrderDays)?.days
   const [chosenDate, setDate] = useState<string | null>(null)
   // The newest day with orders until another day is picked
@@ -57,7 +64,6 @@ export function ComparePage({ scenarios, activeId, layout }: Props) {
         scenarios={scenarios}
         days={days}
         date={date}
-        orderCount={rightTimes?.orderCount}
         leftId={leftId}
         rightId={rightId}
         onDateChange={setDate}
@@ -83,12 +89,14 @@ export function ComparePage({ scenarios, activeId, layout }: Props) {
           layout={layout}
           tone="grey"
           totalS={leftTimes?.scenario.totalS}
+          sync={sync}
         />
         <ScenarioCard
           detail={right}
           layout={layout}
           tone="blue"
           totalS={rightTimes?.scenario.totalS}
+          sync={sync}
         />
       </div>
 

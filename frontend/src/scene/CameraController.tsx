@@ -8,6 +8,27 @@ interface Props {
   target: Vec3
   size: { width: number; depth: number }
   controlsRef: RefObject<MapControls | null>
+  link?: ViewLink
+}
+
+// Views that share one camera: the view under the pointer or focus leads and the others copy it
+export interface ViewLink {
+  leader: MapControls | null
+  /** Each linked view with the function that redraws it */
+  views: Map<MapControls, () => void>
+}
+
+export function lead(link: ViewLink, controls: MapControls | null) {
+  link.leader = controls
+}
+
+function follow(from: MapControls, to: MapControls) {
+  if (!(from.object instanceof OrthographicCamera)) return
+  if (!(to.object instanceof OrthographicCamera)) return
+  to.target.copy(from.target)
+  to.object.position.copy(from.object.position)
+  to.object.zoom = from.object.zoom
+  to.object.updateProjectionMatrix()
 }
 
 const ISO_DIRECTION: Vec3 = [-1, 0.9, 1]
@@ -17,7 +38,7 @@ function fitZoom(viewWidth: number, viewHeight: number, span: number) {
   return Math.min(viewWidth / (0.75 * span), viewHeight / (0.46 * span))
 }
 
-export function CameraController({ target, size, controlsRef }: Props) {
+export function CameraController({ target, size, controlsRef, link }: Props) {
   const get = useThree((state) => state.get)
   const invalidate = useThree((state) => state.invalidate)
   const viewWidth = useThree((state) => state.size.width)
@@ -44,15 +65,27 @@ export function CameraController({ target, size, controlsRef }: Props) {
     controls.maxZoom = camera.zoom * 12
     controls.update()
     controls.saveState()
-    const redraw = () => invalidate()
+    const redraw = () => {
+      invalidate()
+      // Only the leader is copied, so a follower updating itself does not echo back
+      if (link?.leader !== controls) return
+      for (const [other, redrawOther] of link.views) {
+        if (other === controls) continue
+        follow(controls, other)
+        redrawOther()
+      }
+    }
     controls.addEventListener('change', redraw)
     controlsRef.current = controls
+    link?.views.set(controls, invalidate)
     return () => {
       controls.removeEventListener('change', redraw)
+      link?.views.delete(controls)
+      if (link?.leader === controls) link.leader = null
       controls.dispose()
       controlsRef.current = null
     }
-  }, [get, invalidate, tx, ty, tz, span, controlsRef])
+  }, [get, invalidate, tx, ty, tz, span, controlsRef, link])
 
   // On resize, scale the zoom with the new fit so the view keeps its framing and reset fits again
   useEffect(() => {

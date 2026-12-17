@@ -5,7 +5,6 @@ interface Props {
   scenarios: ScenarioInfo[]
   days: string[] | undefined
   date: string | undefined
-  orderCount: number | undefined
   leftId: number
   rightId: number
   onDateChange: (date: string) => void
@@ -17,7 +16,6 @@ export function CompareHeader({
   scenarios,
   days,
   date,
-  orderCount,
   leftId,
   rightId,
   onDateChange,

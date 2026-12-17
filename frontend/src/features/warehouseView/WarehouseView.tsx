@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { useProductColours } from '../../state/productColours.ts'
-import { WarehouseScene } from '../../scene/WarehouseScene.tsx'
+import { WarehouseScene, type SceneSync } from '../../scene/WarehouseScene.tsx'
 import { parseLayout } from '../../scene/floorPlan.ts'
 import type { PlannedOrder } from '../../layout/OrdersPanel.tsx'
 import type { BinMarker } from '../../scene/BinOverlay.tsx'
@@ -33,6 +33,7 @@ interface Props {
   popup?: { binCode: string; content: ReactNode } | null
   overlay?: ReactNode
   fade?: boolean
+  sync?: SceneSync
 }
 
 // undefined means the layout is still loading
@@ -54,6 +55,7 @@ export function WarehouseView({
   popup,
   overlay,
   fade,
+  sync,
 }: Props) {
   const warehouse = useMemo(
     () => (layout ? parseLayout(layout) : null),
@@ -92,6 +94,7 @@ export function WarehouseView({
         popup={popup}
         overlay={overlay}
         fade={fade}
+        sync={sync}
       />
     )
   if (layout === undefined) return null

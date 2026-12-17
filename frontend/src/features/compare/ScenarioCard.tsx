@@ -1,6 +1,7 @@
 import type { LayoutFile } from '../../services/layoutService.ts'
 import type { ScenarioDetail } from '../../services/scenarioService.ts'
 import { formatHoursMinutes } from '../dayTotals/DayTotals.tsx'
+import type { SceneSync } from '../../scene/WarehouseScene.tsx'
 import { WarehouseView } from '../warehouseView/WarehouseView.tsx'
 
 const MAP_LAYERS = { rackLabels: false, loadingDock: true }
@@ -16,9 +17,10 @@ interface Props {
   layout: LayoutFile | null | undefined
   tone: keyof typeof TONES
   totalS: number | undefined
+  sync: SceneSync
 }
 
-export function ScenarioCard({ detail, layout, tone, totalS }: Props) {
+export function ScenarioCard({ detail, layout, tone, totalS, sync }: Props) {
   const { dot, pill } = TONES[tone]
 
   return (
@@ -52,6 +54,7 @@ export function ScenarioCard({ detail, layout, tone, totalS }: Props) {
             onSelectPickIndices={() => {}}
             date=""
             placement={detail?.placement ?? null}
+            sync={sync}
           />
         )}
       </div>

@@ -28,7 +28,12 @@ import {
   type BinMarker,
 } from './BinOverlay.tsx'
 import type { PlannedOrder } from '../layout/OrdersPanel.tsx'
-import { CameraController, DetailTracker } from './CameraController.tsx'
+import {
+  CameraController,
+  DetailTracker,
+  lead,
+  type ViewLink,
+} from './CameraController.tsx'
 import { DetailSwitch, type DetailMode } from './DetailSwitch.tsx'
 import { Floor } from './Floor.tsx'
 import { LocationPopup, type Location } from './LocationPopup.tsx'
@@ -81,6 +86,14 @@ interface Props {
   popup?: { binCode: string; content: ReactNode } | null
   overlay?: ReactNode
   fade?: boolean
+  /** Mirrors the camera and detail level with the other views on the same link */
+  sync?: SceneSync
+}
+
+export interface SceneSync {
+  link: ViewLink
+  mode: DetailMode
+  onModeChange: (mode: DetailMode) => void
 }
 
 function getPickMarkerScale(relativeZoom: number): number {
@@ -304,12 +317,15 @@ export function WarehouseScene({
   popup = null,
   overlay,
   fade = false,
+  sync,
 }: Props) {
   const overlayRef = useOverlay()
   const controlsRef = useRef<MapControls>(null)
   const labelElements = useLabelElements()
 
-  const [mode, setMode] = useState<DetailMode>('auto')
+  const [ownMode, setOwnMode] = useState<DetailMode>('auto')
+  const mode = sync?.mode ?? ownMode
+  const setMode = sync?.onModeChange ?? setOwnMode
   const [relativeZoom, setRelativeZoom] = useState(1)
   const [autoStep, setAutoStep] = useState<Detail>('racks')
   const [pointer, setPointer] = useState<Hover | null>(null)
@@ -737,7 +753,11 @@ export function WarehouseScene({
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-slate-900 [&_canvas]:cursor-grab [&_canvas:active]:cursor-grabbing">
+    <div
+      className="relative h-full w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-slate-900 [&_canvas]:cursor-grab [&_canvas:active]:cursor-grabbing"
+      onPointerEnter={sync && (() => lead(sync.link, controlsRef.current))}
+      onFocus={sync && (() => lead(sync.link, controlsRef.current))}
+    >
       <Canvas
         orthographic
         frameloop="demand"
@@ -753,6 +773,7 @@ export function WarehouseScene({
           target={warehouse.center}
           size={warehouse.size}
           controlsRef={controlsRef}
+          link={sync?.link}
         />
 
         <DetailTracker controlsRef={controlsRef} onChange={setAutoStep} />
