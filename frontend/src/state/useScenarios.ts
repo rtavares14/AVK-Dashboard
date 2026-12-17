@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { errorText } from '../services/apiClient.ts'
 import {
   createScenario,
+  deleteScenario,
   getScenario,
   getScenarios,
   moveItems,
+  renameScenario,
   undoMove,
   type PlacementChange,
   type PlacementEntry,
@@ -154,6 +156,46 @@ export function useScenarios(layoutReady: boolean) {
     } catch (createError) {
       setError(`Could not create the scenario. ${errorText(createError)}`)
       return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function rename(id: number, name: string): Promise<string | null> {
+    setBusy(true)
+    try {
+      const renamed = await renameScenario(id, name)
+      setSavedScenarios(
+        (list) =>
+          list?.map((scenario) => (scenario.id === id ? renamed : scenario)) ??
+          null,
+      )
+      setDetailState((current) =>
+        current?.id === id
+          ? { id, detail: { ...current.detail, scenario: renamed } }
+          : current,
+      )
+      return null
+    } catch (renameError) {
+      return `Could not rename the scenario. ${errorText(renameError)}`
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove(id: number): Promise<string | null> {
+    setBusy(true)
+    try {
+      await deleteScenario(id)
+      if (active?.id === id) {
+        setActiveId(null)
+        cancel()
+        setLastMove(null)
+      }
+      await refreshList()
+      return null
+    } catch (deleteError) {
+      return `Could not delete the scenario. ${errorText(deleteError)}`
     } finally {
       setBusy(false)
     }
@@ -319,6 +361,8 @@ export function useScenarios(layoutReady: boolean) {
     error,
     busy,
     create,
+    rename,
+    remove,
     select,
     setEditing,
     clickBin,
