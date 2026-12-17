@@ -40,8 +40,13 @@ type ParseResult =
   | { ok: true; rows: Record<string, unknown>[] }
   | { ok: false; issues: ImportIssue[] }
 
-function parsePicksFile(content: Buffer): ParseResult {
-  const sheet = readSheet(content, REQUIRED_COLUMNS)
+function parsePicksFile(content: Buffer, needsDate: boolean): ParseResult {
+  const sheet = readSheet(
+    content,
+    needsDate
+      ? REQUIRED_COLUMNS
+      : REQUIRED_COLUMNS.filter((column) => column !== REGISTERING_DATE),
+  )
 
   if (!sheet.ok) {
     writeLog(
@@ -147,7 +152,11 @@ function normalizeItemNo(value: unknown): string {
   return toSafeString(value)
 }
 
-export async function importOrdersFile(content: Buffer): Promise<
+// `date` puts every order on that day instead of its "Registering Date".
+export async function importOrdersFile(
+  content: Buffer,
+  date?: string,
+): Promise<
   | {
       ok: true
       orderCount: number
@@ -163,14 +172,14 @@ export async function importOrdersFile(content: Buffer): Promise<
     `importOrdersFile: Starting order import. File size: ${content.length} bytes.`,
   )
 
-  const parsed = parsePicksFile(content)
+  const parsed = parsePicksFile(content, date === undefined)
 
   if (!parsed.ok) return parsed
   writeLog(
     'INFO',
     `importOrdersFile: File validation successful. ${parsed.rows.length} rows parsed.`,
   )
-  const imported = importOrderRows(getDatabase(), parsed.rows)
+  const imported = importOrderRows(getDatabase(), parsed.rows, date)
 
   return {
     ok: true,
@@ -182,6 +191,7 @@ export async function importOrdersFile(content: Buffer): Promise<
 function importOrderRows(
   db: AppDatabase,
   picks: Record<string, unknown>[],
+  date?: string,
 ): {
   orderCount: number
   rowsImported: number
@@ -259,7 +269,7 @@ function importOrderRows(
         continue
       }
 
-      const pickDate = toDate(row[REGISTERING_DATE])
+      const pickDate = date ?? toDate(row[REGISTERING_DATE])
       const groupKey = `${orderNo}\u0000${pickDate ?? ''}`
 
       if (!orderGroups.has(groupKey)) {

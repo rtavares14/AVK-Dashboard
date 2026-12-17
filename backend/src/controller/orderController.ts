@@ -193,8 +193,19 @@ export async function uploadOrders(req: Request, res: Response) {
     })
   }
 
+  const { date } = req.query
+  if (
+    date !== undefined &&
+    (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))
+  ) {
+    return res.status(400).json({
+      message: `Import of ${fileLabel} failed: give the day as ?date=YYYY-MM-DD.`,
+      issues: [],
+    })
+  }
+
   try {
-    const result = await importOrdersFile(req.body)
+    const result = await importOrdersFile(req.body, date)
 
     if (!result.ok) {
       writeLog(

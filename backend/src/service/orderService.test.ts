@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { utils, write } from 'xlsx'
 import { openDatabase, runMigrations } from '../datalayer/database.ts'
-import { orderLines } from '../datalayer/schema.ts'
+import { orderLines, orders } from '../datalayer/schema.ts'
 import { importOrdersFile } from './orderService.ts'
 
 const database = vi.hoisted(() => ({
@@ -64,4 +64,22 @@ test('keeps PICK lines and lines without a bin, not SHIP or OUT', async () => {
     [1, 'A-01-1-1'],
     [3, null],
   ])
+})
+
+test('a given date replaces the Registering Date of every order', async () => {
+  database.instance = openDatabase(':memory:')
+  runMigrations(database.instance)
+
+  const { 'Registering Date': _, ...noDate } = pick(5, 'PICK', 'A-01-1-1')
+  const workbook = utils.book_new()
+  utils.book_append_sheet(workbook, utils.json_to_sheet([noDate]), 'Sheet1')
+  const content = write(workbook, {
+    type: 'buffer',
+    bookType: 'xlsx',
+  }) as Buffer
+
+  expect((await importOrdersFile(content, '2026-03-02')).ok).toBe(true)
+  expect(
+    database.instance.select({ pickDate: orders.pickDate }).from(orders).all(),
+  ).toContainEqual({ pickDate: '2026-03-02' })
 })
