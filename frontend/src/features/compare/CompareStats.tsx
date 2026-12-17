@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { formatDuration } from '../../layout/OrdersPanel.tsx'
 import type { PickTimeTotals } from '../../services/scenarioService.ts'
 import { formatHoursMinutes } from '../dayTotals/DayTotals.tsx'
+import { Difference } from './Difference.tsx'
 
 interface Props {
   /** Totals of the first scenario, the one compared against */
@@ -114,41 +115,6 @@ function Stat({
       </p>
       <p className="mt-1 text-xs text-slate-400">{note || ' '}</p>
     </section>
-  )
-}
-
-// "−1h 2m · −20%": second minus first, green when the second is lower
-function Difference({
-  first,
-  second,
-  amount,
-  percent = false,
-}: {
-  first: number
-  second: number
-  /** Shows the difference itself, formatted with this */
-  amount?: (value: number) => string
-  /** Shows the difference as a percentage of first */
-  percent?: boolean
-}) {
-  const diff = second - first
-  const percentage = first === 0 ? 0 : Math.round((diff / first) * 100)
-  if (Math.abs(diff) < 0.5 && percentage === 0) return null
-
-  const sign = diff > 0 ? '+' : '−'
-  const parts = [
-    amount && `${sign}${amount(Math.abs(diff))}`,
-    percent && `${sign}${Math.abs(percentage)}%`,
-  ].filter(Boolean)
-
-  return (
-    <span
-      className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
-        diff > 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
-      }`}
-    >
-      {parts.join(' · ')}
-    </span>
   )
 }
 

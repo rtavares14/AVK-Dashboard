@@ -256,7 +256,7 @@ function scenarioQuery(scenarioId: number | null, separator: '?' | '&') {
   return scenarioId === null ? '' : `${separator}scenario=${scenarioId}`
 }
 
-async function loadOrdersFromApi(
+export async function loadOrdersFromApi(
   date: string,
   scenarioId: number | null,
 ): Promise<OrdersResponse> {

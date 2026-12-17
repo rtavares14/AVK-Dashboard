@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { loadOrdersFromApi } from '../../layout/OrdersPanel.tsx'
 import type { LayoutFile } from '../../services/layoutService.ts'
 import { getOrderDays } from '../../services/orderImportService.ts'
 import {
@@ -9,6 +10,7 @@ import {
 import { binsToMove } from './binsToMove.ts'
 import { CompareHeader } from './CompareHeader.tsx'
 import { CompareStats } from './CompareStats.tsx'
+import { OrderTable } from './OrderTable.tsx'
 import { ScenarioCard } from './ScenarioCard.tsx'
 import { useLoad } from './useLoad.ts'
 
@@ -40,6 +42,13 @@ export function ComparePage({ scenarios, activeId, layout }: Props) {
   )
   const rightTimes = useLoad(date ? `times-${rightId}-${date}` : null, () =>
     getPickingTimes(rightId, date!),
+  )
+
+  const leftOrders = useLoad(date ? `orders-${leftId}-${date}` : null, () =>
+    loadOrdersFromApi(date!, leftId),
+  )
+  const rightOrders = useLoad(date ? `orders-${rightId}-${date}` : null, () =>
+    loadOrdersFromApi(date!, rightId),
   )
 
   return (
@@ -82,6 +91,13 @@ export function ComparePage({ scenarios, activeId, layout }: Props) {
           totalS={rightTimes?.scenario.totalS}
         />
       </div>
+
+      <OrderTable
+        firstName={left?.scenario.name ?? 'First scenario'}
+        secondName={right?.scenario.name ?? 'Second scenario'}
+        first={leftOrders && leftOrders.orders}
+        second={rightOrders && rightOrders.orders}
+      />
     </main>
   )
 }

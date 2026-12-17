@@ -126,7 +126,12 @@ export function DashboardLayout() {
 
   return (
     <ProductColoursContext value={productColours}>
-      <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900 lg:h-screen">
+      <div
+        className={`flex min-h-screen flex-col bg-slate-100 text-slate-900 ${
+          // The compare page is taller than the screen and scrolls
+          comparing ? '' : 'lg:h-screen'
+        }`}
+      >
         <DashboardHeader>
           <DayTotals
             date={selectedDate}

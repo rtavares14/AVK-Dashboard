@@ -30,7 +30,6 @@ export function CompareHeader({
         <h2 className="text-lg font-semibold text-slate-900">
           Compare scenarios
         </h2>
-      
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <select
