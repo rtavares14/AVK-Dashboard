@@ -2,17 +2,15 @@ name: avk-dashboard
 
 services:
   backend:
-    build: ./backend
-    container_name: avk-backend
-    restart: unless-stopped
-    volumes:
-      - ./backend/data:/app/data
+    build:
+      context: ./backend
+      platforms: [linux/amd64]
+    image: avk-backend:1.0.0
+    platform: linux/amd64
 
   frontend:
-    build: ./frontend
-    container_name: avk-frontend
-    restart: unless-stopped
-    ports:
-      - "80:80"
-    depends_on:
-      - backend
+    build:
+      context: ./frontend
+      platforms: [linux/amd64]
+    image: avk-frontend:1.0.0
+    platform: linux/amd64
