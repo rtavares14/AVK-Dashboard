@@ -64,7 +64,7 @@ export function CompareStats({
         }
       />
       <Stat
-        label="Walking distance"
+        label="Distance"
         value={second && formatKm(second.lengthM)}
         delta={
           first &&
