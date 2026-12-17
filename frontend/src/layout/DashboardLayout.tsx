@@ -6,7 +6,10 @@ import { Panel } from './Panel.tsx'
 import { SideTabs, type SideTab } from './SideTabs.tsx'
 import { getTodayDate, OrdersPanel, type PlannedOrder } from './OrdersPanel.tsx'
 import { DayTotals } from '../features/dayTotals/DayTotals.tsx'
-import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
+import {
+  ImportDialog,
+  type ImportKind,
+} from '../features/dataImport/ImportDialog.tsx'
 import { ScenarioPanel } from '../features/scenarios/ScenarioPanel.tsx'
 import { binEditView } from '../features/scenarios/binEditView.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
@@ -14,7 +17,7 @@ import { ViewSwitch, type View } from '../features/warehouseView/ViewSwitch.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
 import { getBinTypes, importBins } from '../services/binService.ts'
 import { importItems } from '../services/itemService.ts'
-import { useFileImport } from '../state/useFileImport.ts'
+import { importOrders } from '../services/orderImportService.ts'
 import { usePlacementStock } from '../state/usePlacementStock.ts'
 import { useScenarios } from '../state/useScenarios.ts'
 import { useWarehouseLayout } from '../state/useWarehouseLayout.ts'
@@ -58,17 +61,27 @@ export function DashboardLayout() {
   // Goes up after each order import, so the day totals load again
   const [ordersVersion, setOrdersVersion] = useState(0)
 
-  const itemsImport = useFileImport(async (file) => {
-    const { itemCount } = await importItems(file)
-    refreshImportedData()
-    return `Imported ${itemCount} items from ${file.name}.`
-  })
-
-  const binsImport = useFileImport(async (file) => {
+  async function handleImport(kind: ImportKind, file: File, date?: string) {
+    if (kind === 'orders') {
+      const { orderCount, rowsImported } = await importOrders(file, date)
+      setOrdersVersion((version) => version + 1)
+      if (date) setSelectedDate(date)
+      return `Imported ${orderCount} orders and ${rowsImported} rows from ${file.name}.`
+    }
+    if (kind === 'layout') {
+      await importLayoutFile(file)
+      refreshImportedData()
+      return `Imported the layout from ${file.name}.`
+    }
+    if (kind === 'items') {
+      const { itemCount } = await importItems(file)
+      refreshImportedData()
+      return `Imported ${itemCount} items from ${file.name}.`
+    }
     const { stockCount, snapshotDate, skipped } = await importBins(file)
     refreshImportedData()
     return `Imported ${stockCount} bin contents for ${snapshotDate} from ${file.name}. Skipped ${skipped.zeroQuantity} rows with quantity 0, ${skipped.unknownBin} with bins outside the layout and ${skipped.unknownItem} with items not imported.`
-  })
+  }
   const productColours = useLoadProductColours()
   const [importedTypes, setImportedTypes] = useState<BinTypes | null>(null)
   function loadImportedTypes() {
@@ -141,25 +154,7 @@ export function DashboardLayout() {
             onSelect={handleSelectScenario}
             onCreate={handleCreateScenario}
           />
-          <ImportFileButton
-            label="Import layout file"
-            accept=".json,application/json"
-            onImport={(file) =>
-              void importLayoutFile(file).then(refreshImportedData)
-            }
-          />
-
-          <ImportFileButton
-            label="Import items"
-            accept=".xlsx"
-            onImport={(file) => void itemsImport.importFile(file)}
-          />
-
-          <ImportFileButton
-            label="Import bins"
-            accept=".xlsx"
-            onImport={(file) => void binsImport.importFile(file)}
-          />
+          <ImportDialog onImport={handleImport} />
         </div>
 
         {error && (
@@ -171,22 +166,6 @@ export function DashboardLayout() {
           </p>
         )}
 
-        {[itemsImport.result, binsImport.result].map(
-          (result, index) =>
-            result && (
-              <p
-                key={index}
-                role={result.ok ? 'status' : 'alert'}
-                className={`max-h-40 overflow-y-auto border-b px-6 py-3 text-sm whitespace-pre-line ${
-                  result.ok
-                    ? 'border-green-200 bg-green-50 text-green-800'
-                    : 'border-red-200 bg-red-50 text-red-800'
-                }`}
-              >
-                {result.text}
-              </p>
-            ),
-        )}
         {scenarios.error && (
           <p
             role="alert"
@@ -264,9 +243,7 @@ export function DashboardLayout() {
                 onSelectPickIndices={setSelectedPickIndices}
                 onSelectOrder={handleSelectOrder}
                 onOrderCountChange={handleOrderCount}
-                onImportComplete={() =>
-                  setOrdersVersion((version) => version + 1)
-                }
+                ordersVersion={ordersVersion}
                 scenario={scenarios.detail}
               />
             </div>

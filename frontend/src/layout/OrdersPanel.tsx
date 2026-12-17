@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiGet } from '../services/apiClient.ts'
-import { OrderImportButton } from './OrderImportButton.tsx'
 import type { ScenarioDetail } from '../services/scenarioService.ts'
 import { PRODUCT_TYPES } from '../features/ProductTypeFilter.tsx'
 import {
@@ -340,7 +339,7 @@ export function OrdersPanel({
   selectedPickIndices,
   onSelectPickIndices,
   onSelectOrder,
-  onImportComplete,
+  ordersVersion,
   onOrderCountChange,
   scenario,
 }: {
@@ -350,7 +349,8 @@ export function OrdersPanel({
   selectedPickIndices: number[]
   onSelectPickIndices: (indices: number[]) => void
   onSelectOrder: (order: PlannedOrder) => void
-  onImportComplete?: () => void
+  // Goes up after each order import, so the orders load again
+  ordersVersion: number
   onOrderCountChange?: (count: number) => void
   scenario: ScenarioDetail | null
 }) {
@@ -464,7 +464,7 @@ export function OrdersPanel({
     return () => {
       cancelled = true
     }
-  }, [fetchOrders, selectedDate])
+  }, [fetchOrders, selectedDate, ordersVersion])
 
   const search = searchTerm.trim().toLowerCase()
 
@@ -503,28 +503,10 @@ export function OrdersPanel({
     onSelectDate(`${year}-${month}-${day}`)
   }
 
-  const handleImportComplete = async () => {
-    onImportComplete?.()
-    setMessage('')
-    setLoadingOrders(true)
-
-    try {
-      await fetchOrders(selectedDate, () => true)
-    } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : 'Failed to retrieve orders.',
-      )
-    } finally {
-      setLoadingOrders(false)
-    }
-  }
-
   return (
     <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
       {routeStepsOrderId === null && (
         <>
-          <OrderImportButton onImportComplete={handleImportComplete} />
-
           <div className="flex items-center justify-between gap-1">
             <button
               type="button"

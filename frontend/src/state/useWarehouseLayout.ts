@@ -17,14 +17,11 @@ export function useWarehouseLayout() {
     )
   }, [])
 
+  // Throws when the import fails, so the caller can show why.
   async function importFile(file: File) {
+    await importLayout(file)
     setError(null)
-    try {
-      await importLayout(file)
-      setLayout(await getLayout())
-    } catch (importError) {
-      setError(errorText(importError))
-    }
+    setLayout(await getLayout())
   }
 
   return { layout, error, importFile }

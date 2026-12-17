@@ -17,9 +17,14 @@ function isOrderImportResponse(value: unknown): value is OrderImportResponse {
   )
 }
 
-export async function importOrders(file: File): Promise<OrderImportResponse> {
+// `date` puts every order on that day instead of its Registering Date
+export async function importOrders(
+  file: File,
+  date?: string,
+): Promise<OrderImportResponse> {
+  const day = date ? `&date=${date}` : ''
   const result: unknown = await apiRequest<unknown>(
-    `/orders?filename=${encodeURIComponent(file.name)}`,
+    `/orders?filename=${encodeURIComponent(file.name)}${day}`,
     {
       method: 'POST',
       headers: {

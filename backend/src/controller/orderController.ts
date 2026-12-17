@@ -193,15 +193,18 @@ export async function uploadOrders(req: Request, res: Response) {
     })
   }
 
-  const { date } = req.query
-  if (
-    date !== undefined &&
-    (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))
-  ) {
-    return res.status(400).json({
-      message: `Import of ${fileLabel} failed: give the day as ?date=YYYY-MM-DD.`,
-      issues: [],
-    })
+  // No ?date= means each order keeps the Registering Date from its own row.
+  // With ?date= every order is put on that one day.
+  let date: string | undefined
+  if (req.query.date !== undefined) {
+    const given = req.query.date
+    if (typeof given !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(given)) {
+      return res.status(400).json({
+        message: `Import of ${fileLabel} failed: give the day as ?date=YYYY-MM-DD.`,
+        issues: [],
+      })
+    }
+    date = given
   }
 
   try {
