@@ -204,6 +204,7 @@ export function DashboardLayout() {
           <ComparePage
             scenarios={scenarios.scenarios}
             activeId={scenarios.active?.id ?? null}
+            layout={layout}
           />
         ) : (
           <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[264px_minmax(0,1fr)_344px]">

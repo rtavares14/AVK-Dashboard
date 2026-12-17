@@ -1,14 +1,23 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { INPUT } from '../../components/styles.ts'
-import type { ScenarioInfo } from '../../services/scenarioService.ts'
+import type { LayoutFile } from '../../services/layoutService.ts'
+import {
+  getScenario,
+  type ScenarioDetail,
+  type ScenarioInfo,
+} from '../../services/scenarioService.ts'
+import { WarehouseView } from '../warehouseView/WarehouseView.tsx'
+
+const MAP_LAYERS = { rackLabels: false, loadingDock: true }
 
 interface Props {
   scenarios: ScenarioInfo[]
   /** The scenario open on the dashboard, shown on the right when it is not the baseline */
   activeId: number | null
+  layout: LayoutFile | null | undefined
 }
 
-export function ComparePage({ scenarios, activeId }: Props) {
+export function ComparePage({ scenarios, activeId, layout }: Props) {
   const baseline = scenarios.find((scenario) => scenario.isBaseline)
   const other =
     scenarios.find(
@@ -44,6 +53,11 @@ export function ComparePage({ scenarios, activeId }: Props) {
           />
         </div>
       </section>
+
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
+        <ScenarioCard id={leftId} layout={layout} dot="bg-slate-400" />
+        <ScenarioCard id={rightId} layout={layout} dot="bg-blue-600" />
+      </div>
     </main>
   )
 }
@@ -72,5 +86,65 @@ function ScenarioSelect({
         </option>
       ))}
     </select>
+  )
+}
+
+function ScenarioCard({
+  id,
+  layout,
+  dot,
+}: {
+  id: number | undefined
+  layout: LayoutFile | null | undefined
+  dot: string
+}) {
+  const [loaded, setLoaded] = useState<{
+    id: number
+    detail: ScenarioDetail | null
+  } | null>(null)
+
+  useEffect(() => {
+    if (id === undefined) return undefined
+    let current = true
+    getScenario(id).then(
+      (detail) => current && setLoaded({ id, detail }),
+      () => current && setLoaded({ id, detail: null }),
+    )
+    return () => {
+      current = false
+    }
+  }, [id])
+
+  // Ignore a detail still left from the scenario picked before
+  const detail = loaded && loaded.id === id ? loaded.detail : undefined
+
+  return (
+    <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h3 className="flex items-center gap-2 font-semibold text-slate-900">
+        <span aria-hidden className={`size-2.5 rounded-full ${dot}`} />
+        <span className="truncate">{detail?.scenario.name ?? '…'}</span>
+      </h3>
+      <div className="mt-4 h-96 overflow-hidden rounded-xl border border-slate-200">
+        {detail === null ? (
+          <p role="alert" className="p-4 text-sm text-red-700">
+            Could not load this scenario.
+          </p>
+        ) : (
+          <WarehouseView
+            view="3d"
+            layout={detail ? layout : undefined}
+            binTypes={detail?.types ?? null}
+            productType={null}
+            mapLayers={MAP_LAYERS}
+            levelLimit={null}
+            selectedOrder={null}
+            selectedPickIndices={[]}
+            onSelectPickIndices={() => {}}
+            date=""
+            placement={detail?.placement ?? null}
+          />
+        )}
+      </div>
+    </section>
   )
 }
