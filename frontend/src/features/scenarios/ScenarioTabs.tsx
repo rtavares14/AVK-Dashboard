@@ -15,6 +15,8 @@ interface Props {
   busy: boolean
   onSelect: (id: number) => void
   onCreate: (name: string, copyFrom?: number) => Promise<boolean>
+  comparing: boolean
+  onCompare: () => void
 }
 
 export function ScenarioTabs({
@@ -23,6 +25,8 @@ export function ScenarioTabs({
   busy,
   onSelect,
   onCreate,
+  comparing,
+  onCompare,
 }: Props) {
   const [showForm, setShowForm] = useState(false)
   const [name, setName] = useState('')
@@ -60,7 +64,7 @@ export function ScenarioTabs({
         className="flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:none]"
       >
         {scenarios.map((scenario) =>
-          scenario.id === active?.id ? (
+          scenario.id === active?.id && !comparing ? (
             <span
               key={scenario.id}
               aria-current="page"
@@ -152,8 +156,14 @@ export function ScenarioTabs({
 
       <button
         type="button"
-        disabled
-        className={`${BUTTON} ml-auto border border-slate-300 text-slate-900`}
+        disabled={scenarios.length < 2}
+        aria-pressed={comparing}
+        onClick={onCompare}
+        className={`${BUTTON} ml-auto ${
+          comparing
+            ? 'bg-blue-900 text-white'
+            : 'border border-slate-300 text-slate-900 hover:bg-slate-50'
+        }`}
       >
         Compare scenarios
       </button>

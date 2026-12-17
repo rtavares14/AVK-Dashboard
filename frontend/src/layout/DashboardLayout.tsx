@@ -10,6 +10,7 @@ import { ImportFileButton } from '../features/dataImport/ImportFileButton.tsx'
 import { ScenarioPanel } from '../features/scenarios/ScenarioPanel.tsx'
 import { binEditView } from '../features/scenarios/binEditView.tsx'
 import { ScenarioTabs } from '../features/scenarios/ScenarioTabs.tsx'
+import { ComparePage } from '../features/compare/ComparePage.tsx'
 import { ViewSwitch, type View } from '../features/warehouseView/ViewSwitch.tsx'
 import { WarehouseView } from '../features/warehouseView/WarehouseView.tsx'
 import { getBinTypes, importBins } from '../services/binService.ts'
@@ -83,6 +84,7 @@ export function DashboardLayout() {
 
   const binTypes = scenarios.detail?.types ?? importedTypes
 
+  const [comparing, setComparing] = useState(false)
   const [sideTab, setSideTab] = useState<SideTab>('orders')
   const [orderCount, setOrderCount] = useState<number | null>(null)
   const handleOrderCount = useCallback(
@@ -93,6 +95,7 @@ export function DashboardLayout() {
   const binEdit = binEditView(scenarios, stock)
 
   function handleSelectScenario(id: number) {
+    setComparing(false)
     scenarios.select(id)
     const chosen = scenarios.scenarios?.find((scenario) => scenario.id === id)
     if (chosen && !chosen.isBaseline) setSideTab('scenario')
@@ -140,6 +143,8 @@ export function DashboardLayout() {
             busy={scenarios.busy}
             onSelect={handleSelectScenario}
             onCreate={handleCreateScenario}
+            comparing={comparing}
+            onCompare={() => setComparing((on) => !on)}
           />
           <ImportFileButton
             label="Import layout file"
@@ -195,103 +200,110 @@ export function DashboardLayout() {
             {scenarios.error}
           </p>
         )}
-        <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[264px_minmax(0,1fr)_344px]">
-          <Panel
-            title="Layers"
-            description="Choose what is drawn on the warehouse."
-          >
-            <ProductTypeFilter
-              value={productType}
-              onChange={setProductType}
-              binTypes={binTypes}
-            />
-
-            <LevelFilter
-              value={levelLimit}
-              max={levelCount}
-              onChange={setLevelLimit}
-            />
-
-            <MapLayers value={mapLayers} onChange={setMapLayers} />
-          </Panel>
-
-          <Panel
-            title="Warehouse view"
-            description="Racks, levels and pallet locations."
-            actions={layout && <ViewSwitch value={view} onChange={setView} />}
-            className="h-[70vh] lg:h-auto"
-          >
-            <div className="mt-4 min-h-0 flex-1">
-              <WarehouseView
-                view={view}
-                layout={layout}
+        {comparing && scenarios.scenarios ? (
+          <ComparePage
+            scenarios={scenarios.scenarios}
+            activeId={scenarios.active?.id ?? null}
+          />
+        ) : (
+          <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[264px_minmax(0,1fr)_344px]">
+            <Panel
+              title="Layers"
+              description="Choose what is drawn on the warehouse."
+            >
+              <ProductTypeFilter
+                value={productType}
+                onChange={setProductType}
                 binTypes={binTypes}
-                productType={productType}
-                mapLayers={mapLayers}
-                levelLimit={levelLimit}
-                selectedOrder={selectedOrder}
-                selectedPickIndices={selectedPickIndices}
-                onSelectPickIndices={setSelectedPickIndices}
-                date={selectedDate}
-                onBinClick={scenarios.clickBin}
-                placement={scenarios.detail?.placement ?? null}
-                editing={scenarios.editing}
-                markers={binEdit.markers}
-                popup={binEdit.popup}
-                overlay={binEdit.overlay}
-                fade={binEdit.fade}
               />
-            </div>
-          </Panel>
-          <section className="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <SideTabs
-              value={sideTab}
-              orderCount={orderCount}
-              onChange={setSideTab}
-            />
-            <div
-              role="tabpanel"
-              id="side-panel-orders"
-              aria-labelledby="side-tab-orders"
-              hidden={sideTab !== 'orders'}
-              className="flex min-h-0 flex-1 flex-col"
+
+              <LevelFilter
+                value={levelLimit}
+                max={levelCount}
+                onChange={setLevelLimit}
+              />
+
+              <MapLayers value={mapLayers} onChange={setMapLayers} />
+            </Panel>
+
+            <Panel
+              title="Warehouse view"
+              description="Racks, levels and pallet locations."
+              actions={layout && <ViewSwitch value={view} onChange={setView} />}
+              className="h-[70vh] lg:h-auto"
             >
-              <OrdersPanel
-                selectedDate={selectedDate}
-                onSelectDate={setSelectedDate}
-                selectedOrderId={selectedOrder?.orderId ?? null}
-                selectedPickIndices={selectedPickIndices}
-                onSelectPickIndices={setSelectedPickIndices}
-                onSelectOrder={handleSelectOrder}
-                onOrderCountChange={handleOrderCount}
-                onImportComplete={() =>
-                  setOrdersVersion((version) => version + 1)
-                }
-                scenario={scenarios.detail}
+              <div className="mt-4 min-h-0 flex-1">
+                <WarehouseView
+                  view={view}
+                  layout={layout}
+                  binTypes={binTypes}
+                  productType={productType}
+                  mapLayers={mapLayers}
+                  levelLimit={levelLimit}
+                  selectedOrder={selectedOrder}
+                  selectedPickIndices={selectedPickIndices}
+                  onSelectPickIndices={setSelectedPickIndices}
+                  date={selectedDate}
+                  onBinClick={scenarios.clickBin}
+                  placement={scenarios.detail?.placement ?? null}
+                  editing={scenarios.editing}
+                  markers={binEdit.markers}
+                  popup={binEdit.popup}
+                  overlay={binEdit.overlay}
+                  fade={binEdit.fade}
+                />
+              </div>
+            </Panel>
+            <section className="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <SideTabs
+                value={sideTab}
+                orderCount={orderCount}
+                onChange={setSideTab}
               />
-            </div>
-            <div
-              role="tabpanel"
-              id="side-panel-scenario"
-              aria-labelledby="side-tab-scenario"
-              hidden={sideTab !== 'scenario'}
-              className="flex min-h-0 flex-1 flex-col"
-            >
-              <ScenarioPanel
-                layoutReady={layout != null}
-                detail={scenarios.detail}
-                canEdit={scenarios.canEdit}
-                editing={scenarios.editing}
-                source={scenarios.source}
-                lastMove={scenarios.lastMove}
-                busy={scenarios.busy}
-                onEditingChange={handleEditingChange}
-                onRevert={(change) => void scenarios.revertChange(change)}
-                onPickItem={scenarios.pickItem}
-              />
-            </div>
-          </section>
-        </main>
+              <div
+                role="tabpanel"
+                id="side-panel-orders"
+                aria-labelledby="side-tab-orders"
+                hidden={sideTab !== 'orders'}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <OrdersPanel
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  selectedOrderId={selectedOrder?.orderId ?? null}
+                  selectedPickIndices={selectedPickIndices}
+                  onSelectPickIndices={setSelectedPickIndices}
+                  onSelectOrder={handleSelectOrder}
+                  onOrderCountChange={handleOrderCount}
+                  onImportComplete={() =>
+                    setOrdersVersion((version) => version + 1)
+                  }
+                  scenario={scenarios.detail}
+                />
+              </div>
+              <div
+                role="tabpanel"
+                id="side-panel-scenario"
+                aria-labelledby="side-tab-scenario"
+                hidden={sideTab !== 'scenario'}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <ScenarioPanel
+                  layoutReady={layout != null}
+                  detail={scenarios.detail}
+                  canEdit={scenarios.canEdit}
+                  editing={scenarios.editing}
+                  source={scenarios.source}
+                  lastMove={scenarios.lastMove}
+                  busy={scenarios.busy}
+                  onEditingChange={handleEditingChange}
+                  onRevert={(change) => void scenarios.revertChange(change)}
+                  onPickItem={scenarios.pickItem}
+                />
+              </div>
+            </section>
+          </main>
+        )}
       </div>
     </ProductColoursContext>
   )
