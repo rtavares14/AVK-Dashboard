@@ -46,8 +46,6 @@ const MARKER_COLOURS = {
   from: '#2563eb',
   to: '#059669',
 }
-
-const ORDER_HIGHLIGHT = '#f97316'
 const FADE = new Color('#eef2f7')
 
 // Keep the module safe when rendered outside the browser.
@@ -69,7 +67,7 @@ interface Props {
   mapLayers: MapLayersState
   /** Highest level drawn; null draws all levels. */
   levelLimit: number | null
-
+  /** Ids of orders, selected bins and list of items inside an order **/
   selectedOrder: PlannedOrder | null
   selectedPickIndices: number[]
   onSelectPickIndices: (indices: number[]) => void
@@ -692,10 +690,6 @@ export function WarehouseScene({
     [view],
   )
 
-  // Colour priority:
-  // 1. External from/to markers.
-  // 2. Selected order locations.
-  // 3. Normal warehouse colours, optionally faded.
   const colorOf = useCallback(
     (id: string) => {
       const tone = markerTones.get(id)
@@ -704,27 +698,11 @@ export function WarehouseScene({
         return MARKER_COLOURS[tone]
       }
 
-      if (
-        (detail === 'bins' && selectedBinIds.has(id)) ||
-        (detail === 'levels' && selectedLevelIds.has(id)) ||
-        (detail === 'racks' && selectedRackIds.has(id))
-      ) {
-        return ORDER_HIGHLIGHT
-      }
-
       const colour = colors?.get(id) ?? NEUTRAL
 
       return fade ? new Color(colour).lerp(FADE, 0.7) : colour
     },
-    [
-      markerTones,
-      detail,
-      selectedBinIds,
-      selectedLevelIds,
-      selectedRackIds,
-      colors,
-      fade,
-    ],
+    [markerTones, colors, fade],
   )
 
   if (!HAS_WEBGL2) {

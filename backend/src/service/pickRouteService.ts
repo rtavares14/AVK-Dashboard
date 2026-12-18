@@ -170,7 +170,14 @@ export function planOrderRoute(
         originalBinCode)
       : null
 
-    const bin = normalizedBinCode ? bins.get(normalizedBinCode) : undefined
+    const isUnknownBin =
+      normalizedBinCode?.toUpperCase().startsWith('O-') ?? false
+
+    const bin = isUnknownBin
+      ? undefined
+      : normalizedBinCode
+        ? bins.get(normalizedBinCode)
+        : undefined
 
     if (!bin) {
       const locationName = normalizedBinCode
@@ -313,27 +320,6 @@ export function planOrderRoute(
   const driveS = (lengthM - returnLengthM) / settings.forkliftSpeedMS
   const dockS = settings.dockTimeS
   const handlingS = stops.reduce((sum, stop) => sum + stop.handlingS, 0)
-  console.log('Route calculation:', {
-    lengthM,
-    returnLengthM,
-    driveS,
-    returnDriveS,
-    levelS,
-    handlingS,
-    dockS,
-    unknownLocationDriveS,
-    unknownLocationReturnS,
-    unknownLocationPickS,
-    totalS:
-      driveS +
-      returnDriveS +
-      levelS +
-      handlingS +
-      dockS +
-      unknownLocationDriveS +
-      unknownLocationReturnS +
-      unknownLocationPickS,
-  })
   const pickTime = {
     binCount: stops.length,
     driveS,
