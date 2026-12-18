@@ -14,7 +14,7 @@ function scenarioId(req: Request): number {
   return Number.isInteger(id) ? id : Number.NaN
 }
 
-function sendError(res: Response, error: unknown) {
+export function sendError(res: Response, error: unknown) {
   if (error instanceof ScenarioError) {
     res.status(error.status).json({
       message: error.message,

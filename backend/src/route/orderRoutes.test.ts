@@ -70,24 +70,34 @@ afterAll(() => stopServer())
 
 test('serves the route and pick time of every order of the day', async () => {
   const response = await fetch(`${ordersUrl}?date=2026-11-16`)
+
   expect(response.status).toBe(200)
+
   const day = await response.json()
 
   expect(day.orders.map((order: { orderNo: string }) => order.orderNo)).toEqual(
     ['SO1', 'SO2'],
   )
-  // SO1: 15 m at 0.93 m/s + level 2 + one bin + dock
-  const so1 = 15 / 0.93 + 6 + 15 + 45
+
+  // SO1: known route + picking + dock + unknown-location penalties.
+  const so1 = 15 / 0.93 + 6 + 15 + 45 + 180 + 180 + 60
+
   expect(day.orders[0].lengthM).toBeCloseTo(15)
+
   expect(
     day.orders[0].stops.map((stop: { binCode: string }) => stop.binCode),
   ).toEqual(['A-01-1-2'])
+
   expect(day.orders[0].path.length).toBeGreaterThan(0)
   expect(day.orders[0].pickTime.totalS).toBeCloseTo(so1)
-  // SO2 only has a bin the layout does not have
-  expect(day.orders[1].pickTime.totalS).toBe(0)
+
+  // SO2: no known locations, only unknown-location penalties.
+  const so2 = 180 + 180 + 60
+
+  expect(day.orders[1].pickTime.totalS).toBe(so2)
   expect(day.orders[1].unknownBinCodes).toEqual(['OPSLAG'])
-  expect(day.totalS).toBeCloseTo(so1)
+
+  expect(day.totalS).toBeCloseTo(so1 + so2)
 })
 
 test('answers 400 without a valid date', async () => {
