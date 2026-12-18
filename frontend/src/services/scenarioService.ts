@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from './apiClient.ts'
+import { apiDelete, apiGet, apiPatch, apiPost } from './apiClient.ts'
 import type { BinTypes } from '../features/ProductTypeFilter.tsx'
 
 export interface ScenarioInfo {
@@ -70,6 +70,17 @@ export function createScenario(
 
 export function getScenario(id: number): Promise<ScenarioDetail> {
   return apiGet(`/scenarios/${id}`)
+}
+
+export function renameScenario(
+  id: number,
+  name: string,
+): Promise<ScenarioInfo> {
+  return apiPatch(`/scenarios/${id}`, { name })
+}
+
+export function deleteScenario(id: number): Promise<void> {
+  return apiDelete(`/scenarios/${id}`)
 }
 
 export function moveItems(

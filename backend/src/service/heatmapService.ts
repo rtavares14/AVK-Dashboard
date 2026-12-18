@@ -1,7 +1,7 @@
 import { findLatestPickDate } from '../datalayer/orderStore.ts'
 import { findSettings } from '../datalayer/settingsStore.ts'
 import { distance, type Point } from './aisleGraph.ts'
-import { planDayRoutes } from './pickRouteService.ts'
+import { planDayRoutes, type Relocations } from './pickRouteService.ts'
 import { writeLog } from '../middleware/requestLogger.ts'
 
 // The width of one cell
@@ -46,13 +46,16 @@ interface GridCell {
 }
 
 // The heat map of `date`, or of the last day with orders
-export function getDayHeatmap(date?: string): Heatmap {
+export function getDayHeatmap(
+  date?: string,
+  relocations?: Relocations,
+): Heatmap {
   writeLog(
     'INFO',
     `getDayHeatmap: Generating heatmap${date ? ` for ${date}` : ' for the latest pick date'}.`,
   )
   const day = date ?? findLatestPickDate()
-  const routes = day ? planDayRoutes(day).orders : []
+  const routes = day ? planDayRoutes(day, relocations).orders : []
   const levels = trafficLevels()
   writeLog(
     'INFO',

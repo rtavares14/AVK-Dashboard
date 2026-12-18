@@ -2,23 +2,25 @@ export type SideTab = 'orders' | 'scenario'
 
 export function SideTabs({
   value,
+  showScenario,
   orderCount,
   onChange,
 }: {
   value: SideTab
+  showScenario: boolean
   orderCount: number | null
   onChange: (tab: SideTab) => void
 }) {
   const tabs: { id: SideTab; label: string; count?: number | null }[] = [
     { id: 'orders', label: 'Orders', count: orderCount },
-    { id: 'scenario', label: 'Scenario' },
   ]
+  if (showScenario) tabs.push({ id: 'scenario', label: 'Scenario' })
 
   return (
     <div
       role="tablist"
       aria-label="Side panel"
-      className="grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
+      className="grid shrink-0 auto-cols-fr grid-flow-col gap-1 rounded-xl bg-slate-100 p-1"
     >
       {tabs.map((tab) => (
         <button

@@ -11,12 +11,14 @@ import {
   BASELINE_NAME,
   copyMoves,
   createScenarioRow,
+  deleteScenarioRow,
   findBaselineScenario,
   findScenario,
   findScenarioByName,
   listMoves,
   listScenarios,
   removeLastGroup,
+  renameScenarioRow,
   type ScenarioMoveRow,
 } from '../datalayer/scenarioStore.ts'
 
@@ -191,16 +193,8 @@ export function getScenarioList(): ScenarioInfo[] {
   return listScenarios(layout.layout.id).map(toInfo)
 }
 
-export function createScenario(input: {
-  name?: unknown
-  copyFrom?: unknown
-}): ScenarioDetail {
-  const layout = findCurrentLayout()
-  if (!layout) {
-    throw new ScenarioError(400, 'Import a layout before creating a scenario.')
-  }
-
-  const name = typeof input.name === 'string' ? input.name.trim() : ''
+function validName(layoutId: number, input: unknown, renamedId?: number) {
+  const name = typeof input === 'string' ? input.trim() : ''
   if (name === '') {
     throw new ScenarioError(400, 'The scenario needs a name.', [
       { path: 'name', message: 'is empty' },
@@ -216,9 +210,23 @@ export function createScenario(input: {
   if (name === BASELINE_NAME) {
     throw new ScenarioError(409, `"${BASELINE_NAME}" is a reserved name.`)
   }
-  if (findScenarioByName(layout.layout.id, name)) {
+  const existing = findScenarioByName(layoutId, name)
+  if (existing && existing.id !== renamedId) {
     throw new ScenarioError(409, `A scenario called "${name}" already exists.`)
   }
+  return name
+}
+
+export function createScenario(input: {
+  name?: unknown
+  copyFrom?: unknown
+}): ScenarioDetail {
+  const layout = findCurrentLayout()
+  if (!layout) {
+    throw new ScenarioError(400, 'Import a layout before creating a scenario.')
+  }
+
+  const name = validName(layout.layout.id, input.name)
 
   const source = input.copyFrom
   const sourceId =
@@ -350,6 +358,29 @@ export function undoMove(scenarioId: number): ScenarioDetail {
     throw new ScenarioError(400, 'There is no move to undo.')
   }
   return scenarioDetail(scenario)
+}
+
+function requireEditableScenario(scenarioId: number, action: string) {
+  const found = requireScenario(scenarioId)
+  if (found.scenario.isBaseline) {
+    throw new ScenarioError(400, `"${BASELINE_NAME}" cannot be ${action}.`)
+  }
+  return found
+}
+
+export function renameScenario(
+  scenarioId: number,
+  input: { name?: unknown },
+): ScenarioInfo {
+  const { scenario, layout } = requireEditableScenario(scenarioId, 'renamed')
+  const name = validName(layout.layout.id, input.name, scenario.id)
+  renameScenarioRow(scenario.id, name)
+  return toInfo({ ...scenario, name })
+}
+
+export function deleteScenario(scenarioId: number) {
+  const { scenario } = requireEditableScenario(scenarioId, 'deleted')
+  deleteScenarioRow(scenario.id)
 }
 
 function scenarioRelocations(scenarioId: number): Relocations {
