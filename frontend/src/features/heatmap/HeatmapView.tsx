@@ -5,6 +5,7 @@ import {
   type Heatmap,
   type TrafficLevel,
 } from '../../services/heatmapService.ts'
+import type { ScenarioDetail } from '../../services/scenarioService.ts'
 import type { Warehouse } from '../../scene/floorPlan.ts'
 import type { MapLayersState } from '../MapLayers.tsx'
 import { HeatLegend } from './HeatLegend.tsx'
@@ -51,20 +52,29 @@ export function HeatmapView({
   warehouse,
   mapLayers,
   date,
+  scenario,
 }: {
   warehouse: Warehouse
   mapLayers: MapLayersState
   date: string
+  scenario: ScenarioDetail | null
 }) {
   const [heatmap, setHeatmap] = useState<Heatmap | null>(null)
   const [error, setError] = useState<string | null>(null)
   const floorClipId = useId()
 
   useEffect(() => {
-    getHeatmap(date).then(setHeatmap, (loadError: unknown) =>
-      setError(`Could not load the heat map. ${errorText(loadError)}`),
+    const scenarioId =
+      scenario && !scenario.scenario.isBaseline ? scenario.scenario.id : null
+    getHeatmap(date, scenarioId).then(
+      (loaded) => {
+        setHeatmap(loaded)
+        setError(null)
+      },
+      (loadError: unknown) =>
+        setError(`Could not load the heat map. ${errorText(loadError)}`),
     )
-  }, [date])
+  }, [date, scenario])
 
   const { outline, unloading } = warehouse
   const xs = outline.map(([x]) => x)
@@ -80,6 +90,7 @@ export function HeatmapView({
   let caption = 'Loading the heat map…'
   if (heatmap && heatmap.orderCount > 0) {
     caption = `Forklift traffic of ${heatmap.orderCount} orders on ${formatDay(date)}`
+    if (scenario) caption += ` in ${scenario.scenario.name}`
   } else if (heatmap) {
     caption = `No orders on ${formatDay(date)}`
   }

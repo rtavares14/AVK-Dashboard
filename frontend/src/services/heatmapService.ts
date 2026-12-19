@@ -26,6 +26,10 @@ export interface Heatmap {
 }
 
 // The forklift traffic of a day (YYYY-MM-DD)
-export function getHeatmap(date: string): Promise<Heatmap> {
-  return apiGet<Heatmap>(`/heatmap?date=${date}`)
+export function getHeatmap(
+  date: string,
+  scenarioId: number | null,
+): Promise<Heatmap> {
+  const scenario = scenarioId === null ? '' : `&scenario=${scenarioId}`
+  return apiGet<Heatmap>(`/heatmap?date=${date}${scenario}`)
 }

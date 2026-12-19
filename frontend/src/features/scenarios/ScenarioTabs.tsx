@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { ScenarioInfo } from '../../services/scenarioService.ts'
-
-export const SCENARIO_NAME_MAX_LENGTH = 20
+import { ScenarioMenu } from './ScenarioMenu.tsx'
+import { SCENARIO_NAME_MAX_LENGTH } from './scenarioName.ts'
 
 const NAME = 'max-w-48 truncate'
 
@@ -12,21 +12,27 @@ const BUTTON =
 interface Props {
   scenarios: ScenarioInfo[] | null
   activeId: number | null
+  changeCount: number
   busy: boolean
   onSelect: (id: number) => void
   onCreate: (name: string, copyFrom?: number) => Promise<boolean>
   comparing: boolean
   onCompare: () => void
+  onRename: (id: number, name: string) => Promise<string | null>
+  onDelete: (id: number) => Promise<string | null>
 }
 
 export function ScenarioTabs({
   scenarios,
   activeId,
+  changeCount,
   busy,
   onSelect,
   onCreate,
   comparing,
   onCompare,
+  onRename,
+  onDelete,
 }: Props) {
   const [showForm, setShowForm] = useState(false)
   const [name, setName] = useState('')
@@ -66,13 +72,25 @@ export function ScenarioTabs({
         {scenarios.map((scenario) =>
           scenario.id === active?.id && !comparing ? (
             <span
-              key={scenario.id}
+              key={`${scenario.id}-${scenario.name}`}
               aria-current="page"
               ref={scrollIntoView}
-              title={scenario.name}
-              className="inline-flex h-10 shrink-0 items-center rounded-lg bg-blue-900 px-4 text-sm font-semibold text-white"
+              className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-blue-900 pl-4 text-sm font-semibold text-white ${
+                scenario.isBaseline ? 'pr-4' : 'pr-1.5'
+              }`}
             >
-              <span className={NAME}>{scenario.name}</span>
+              <span title={scenario.name} className={NAME}>
+                {scenario.name}
+              </span>
+              {!scenario.isBaseline && (
+                <ScenarioMenu
+                  scenario={scenario}
+                  changeCount={changeCount}
+                  busy={busy}
+                  onRename={(newName) => onRename(scenario.id, newName)}
+                  onDelete={() => onDelete(scenario.id)}
+                />
+              )}
             </span>
           ) : (
             <button
@@ -148,7 +166,7 @@ export function ScenarioTabs({
           type="button"
           disabled={busy}
           onClick={() => setShowForm(true)}
-          className={`${BUTTON} text-blue-900 hover:bg-slate-50`}
+          className={`${BUTTON} text-blue-600 hover:bg-slate-50`}
         >
           <span aria-hidden="true">+</span> New scenario
         </button>

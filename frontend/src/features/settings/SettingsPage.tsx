@@ -9,12 +9,14 @@ import { HeatMapSection } from './sections/HeatMapSection.tsx'
 import { ProductClassesSection } from './sections/ProductClassesSection.tsx'
 import { RackLevelsSection } from './sections/RackLevelsSection.tsx'
 import { useSettings } from './useSettings.ts'
+import { UnknownLocationsSection } from './sections/UnknownLocationsSection.tsx'
 
 const SECTIONS = [
   { id: 'product-classes', label: 'Product classes' },
   { id: 'forklift', label: 'Forklift' },
   { id: 'rack-levels', label: 'Rack levels' },
   { id: 'handling', label: 'Handling & loading dock' },
+  { id: 'unknown-locations', label: 'Unknown locations' },
   { id: 'heat-map', label: 'Heat map' },
 ]
 
@@ -41,6 +43,7 @@ export function SettingsPage() {
               <ForkliftSection settings={settings} onChange={change} />
               <RackLevelsSection settings={settings} onChange={change} />
               <HandlingSection settings={settings} onChange={change} />
+              <UnknownLocationsSection settings={settings} onChange={change} />
               <HeatMapSection settings={settings} onChange={change} />
             </>
           )}

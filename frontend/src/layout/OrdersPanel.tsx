@@ -81,12 +81,12 @@ function getProductTypeColor(
 }
 
 function getBinLocation(binCode: string | null): string {
-  if (!binCode) return 'Location unavailable'
+  if (!binCode) return ''
 
   const [aisle, bay, level] = binCode.trim().split('-')
 
   if (!aisle || !bay || !level) {
-    return 'Location unavailable'
+    return ''
   }
 
   return `Aisle ${aisle}, bay ${bay}, level ${level}`

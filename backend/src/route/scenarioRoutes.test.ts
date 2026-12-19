@@ -3,12 +3,19 @@ import express from 'express'
 import { and, eq, max } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { openDatabase, runMigrations } from '../datalayer/database.ts'
-import { items, orderLines, orders, stock } from '../datalayer/schema.ts'
+import {
+  items,
+  orderLines,
+  orders,
+  scenarioMoves,
+  stock,
+} from '../datalayer/schema.ts'
 import type { WarehouseLayout } from '../model/warehouseLayout.ts'
 import type {
   ScenarioDetail,
   ScenarioPickingTimes,
 } from '../service/scenarioService.ts'
+import { heatmapRoutes } from './heatmapRoute.ts'
 import { layoutRoutes } from './layoutRoutes.ts'
 import { orderRoutes } from './orderRoutes.ts'
 import { scenarioRoutes } from './scenarioRoutes.ts'
@@ -17,6 +24,7 @@ const database = openDatabase(':memory:')
 let scenariosUrl: string
 let layoutsUrl: string
 let ordersUrl: string
+let heatmapUrl: string
 let stopServer: () => void
 
 const testLayout: WarehouseLayout = {
@@ -120,11 +128,13 @@ beforeAll(() => {
     .use('/api/layouts', layoutRoutes)
     .use('/api/scenarios', scenarioRoutes)
     .use('/api/orders', orderRoutes)
+    .use('/api/heatmap', heatmapRoutes)
     .listen(0)
   const { port } = server.address() as AddressInfo
   scenariosUrl = `http://localhost:${port}/api/scenarios`
   layoutsUrl = `http://localhost:${port}/api/layouts`
   ordersUrl = `http://localhost:${port}/api/orders`
+  heatmapUrl = `http://localhost:${port}/api/heatmap`
   stopServer = () => void server.close()
 })
 
@@ -733,6 +743,27 @@ test('plans the orders of a day with the placement of a scenario', async () => {
   expect(days).toEqual({ days: [ORDER_DATE] })
 })
 
+async function heatmap(query: string) {
+  const response = await fetch(`${heatmapUrl}?date=${ORDER_DATE}${query}`)
+  return { status: response.status, body: await response.json() }
+}
+
+test('draws the heat map of a day with the placement of a scenario', async () => {
+  const plan = await createPlan('Plan H')
+  await request(
+    `/${plan.scenario.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-1-1', toBinCode: 'A-02-1-2' },
+    ]),
+  )
+
+  const current = (await heatmap('')).body
+  const moved = (await heatmap(`&scenario=${plan.scenario.id}`)).body
+  expect(moved.orderCount).toBe(current.orderCount)
+  expect(moved.cells).not.toEqual(current.cells)
+  expect((await heatmap('&scenario=9999')).status).toBe(404)
+})
+
 test('marks moves that no longer apply after a new bin contents import', async () => {
   const plan = await createPlan('Plan S')
   await request(
@@ -849,6 +880,70 @@ test('puts back only the copy whose change is undone', async () => {
       ),
     )
     .run()
+})
+
+test('renames a scenario under the same rules as a new name', async () => {
+  const plan = await createPlan('Plan R')
+  const rename = (id: number, name: unknown) =>
+    request(`/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
+
+  const renamed = await rename(plan.scenario.id, '  Plan Renamed  ')
+  expect(renamed.status).toBe(200)
+  expect(renamed.body).toEqual({
+    id: plan.scenario.id,
+    name: 'Plan Renamed',
+    isBaseline: false,
+  })
+  expect((await request(`/${plan.scenario.id}`)).body.scenario.name).toBe(
+    'Plan Renamed',
+  )
+  expect((await rename(plan.scenario.id, 'Plan Renamed')).status).toBe(200)
+
+  expect((await rename(plan.scenario.id, '')).status).toBe(400)
+  expect((await rename(plan.scenario.id, 'x'.repeat(21))).status).toBe(400)
+  expect((await rename(plan.scenario.id, 'Current setup')).status).toBe(409)
+  expect((await rename(plan.scenario.id, 'Plan A')).status).toBe(409)
+  expect((await rename(9999, 'Plan Z')).status).toBe(404)
+
+  const baselineId = (await request('/')).body.scenarios[0].id
+  const baseline = await rename(baselineId, 'Plan Z')
+  expect(baseline.status).toBe(400)
+  expect((await request('/')).body.scenarios[0].name).toBe('Current setup')
+})
+
+function remove(scenarioId: number) {
+  return fetch(`${scenariosUrl}/${scenarioId}`, { method: 'DELETE' })
+}
+
+test('deletes a scenario with its moves, but never "Current setup"', async () => {
+  const plan = await createPlan('Plan Gone')
+  await request(
+    `/${plan.scenario.id}/moves`,
+    moveBody([
+      { itemNo: 'ITEM1', fromBinCode: 'A-01-1-1', toBinCode: 'A-02-1-2' },
+    ]),
+  )
+
+  expect((await remove(plan.scenario.id)).status).toBe(204)
+  expect((await request(`/${plan.scenario.id}`)).status).toBe(404)
+  const names = (await request('/')).body.scenarios.map(
+    (scenario: { name: string }) => scenario.name,
+  )
+  expect(names).not.toContain('Plan Gone')
+  expect(
+    database
+      .select()
+      .from(scenarioMoves)
+      .where(eq(scenarioMoves.scenarioId, plan.scenario.id))
+      .all(),
+  ).toEqual([])
+  expect((await remove(plan.scenario.id)).status).toBe(404)
+
+  const baselineId = (await request('/')).body.scenarios[0].id
+  expect((await remove(baselineId)).status).toBe(400)
+  expect((await request(`/${baselineId}`)).status).toBe(200)
+
+  expect((await createPlan('Plan Gone')).scenario.name).toBe('Plan Gone')
 })
 
 test('gives every layout its own "Current setup" and names per layout', async () => {

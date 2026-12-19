@@ -1,0 +1,16 @@
+name: avk-dashboard
+
+services:
+  backend:
+    build:
+      context: ./backend
+      platforms: [linux/amd64]
+    image: avk-backend:1.0.0
+    platform: linux/amd64
+
+  frontend:
+    build:
+      context: ./frontend
+      platforms: [linux/amd64]
+    image: avk-frontend:1.0.0
+    platform: linux/amd64

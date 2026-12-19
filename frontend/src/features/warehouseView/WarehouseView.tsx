@@ -6,7 +6,10 @@ import type { PlannedOrder } from '../../layout/OrdersPanel.tsx'
 import type { BinMarker } from '../../scene/BinOverlay.tsx'
 import type { MapLayersState } from '../MapLayers.tsx'
 import type { LayoutFile } from '../../services/layoutService.ts'
-import type { PlacementEntry } from '../../services/scenarioService.ts'
+import type {
+  PlacementEntry,
+  ScenarioDetail,
+} from '../../services/scenarioService.ts'
 import {
   typeColors,
   type BinTypes,
@@ -26,6 +29,7 @@ interface Props {
   selectedPickIndices: number[]
   onSelectPickIndices: (indices: number[]) => void
   date: string
+  scenario?: ScenarioDetail | null
   onBinClick?: (binCode: string) => void
   placement?: PlacementEntry[] | null
   editing?: boolean
@@ -48,6 +52,7 @@ export function WarehouseView({
   selectedOrder,
   selectedPickIndices,
   onSelectPickIndices,
+  scenario = null,
   onBinClick,
   placement,
   editing,
@@ -75,6 +80,7 @@ export function WarehouseView({
         warehouse={warehouse}
         mapLayers={mapLayers}
         date={date}
+        scenario={scenario}
       />
     )
   if (warehouse)

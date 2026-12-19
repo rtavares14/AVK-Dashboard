@@ -148,3 +148,21 @@ export function removeLastGroup(scenarioId: number) {
     .run()
   return groupId
 }
+
+export function renameScenarioRow(scenarioId: number, name: string) {
+  return getDatabase()
+    .update(scenarios)
+    .set({ name })
+    .where(eq(scenarios.id, scenarioId))
+    .run()
+}
+
+export function deleteScenarioRow(scenarioId: number) {
+  getDatabase().transaction((transaction) => {
+    transaction
+      .delete(scenarioMoves)
+      .where(eq(scenarioMoves.scenarioId, scenarioId))
+      .run()
+    transaction.delete(scenarios).where(eq(scenarios.id, scenarioId)).run()
+  })
+}

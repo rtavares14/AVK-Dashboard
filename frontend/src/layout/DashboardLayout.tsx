@@ -85,7 +85,10 @@ export function DashboardLayout() {
   const binTypes = scenarios.detail?.types ?? importedTypes
 
   const [comparing, setComparing] = useState(false)
-  const [sideTab, setSideTab] = useState<SideTab>('orders')
+  const [sideTabChoice, setSideTab] = useState<SideTab>('orders')
+  const hasScenarioTab =
+    scenarios.active !== null && !scenarios.active.isBaseline
+  const sideTab = hasScenarioTab ? sideTabChoice : 'orders'
   const [orderCount, setOrderCount] = useState<number | null>(null)
   const handleOrderCount = useCallback(
     (count: number) => setOrderCount(count),
@@ -145,11 +148,14 @@ export function DashboardLayout() {
           <ScenarioTabs
             scenarios={scenarios.scenarios}
             activeId={scenarios.active?.id ?? null}
+            changeCount={scenarios.detail?.changes.length ?? 0}
             busy={scenarios.busy}
             onSelect={handleSelectScenario}
             onCreate={handleCreateScenario}
             comparing={comparing}
             onCompare={() => setComparing((on) => !on)}
+            onRename={scenarios.rename}
+            onDelete={scenarios.remove}
           />
           <ImportFileButton
             label="Import layout file"
@@ -250,6 +256,7 @@ export function DashboardLayout() {
                   selectedPickIndices={selectedPickIndices}
                   onSelectPickIndices={setSelectedPickIndices}
                   date={selectedDate}
+                  scenario={scenarios.detail}
                   onBinClick={scenarios.clickBin}
                   placement={scenarios.detail?.placement ?? null}
                   editing={scenarios.editing}
@@ -263,6 +270,7 @@ export function DashboardLayout() {
             <section className="flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <SideTabs
                 value={sideTab}
+                showScenario={hasScenarioTab}
                 orderCount={orderCount}
                 onChange={setSideTab}
               />
