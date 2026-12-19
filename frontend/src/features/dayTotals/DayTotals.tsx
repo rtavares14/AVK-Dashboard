@@ -66,6 +66,15 @@ export function DayTotals({
         loading && times ? 'opacity-60' : ''
       }`}
     >
+      <Stat label="Scenario">
+        <span className="inline-flex max-w-48 items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-900">
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-700"
+          />
+          <span className="truncate">{scenario?.name ?? NO_VALUE}</span>
+        </span>
+      </Stat>
       <Stat label="Current day">
         {date
           ? new Date(date).toLocaleDateString('en-GB', {
@@ -76,15 +85,6 @@ export function DayTotals({
               timeZone: 'UTC',
             })
           : NO_VALUE}
-      </Stat>
-      <Stat label="Scenario">
-        <span className="inline-flex max-w-48 items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-900">
-          <span
-            aria-hidden="true"
-            className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-700"
-          />
-          <span className="truncate">{scenario?.name ?? NO_VALUE}</span>
-        </span>
       </Stat>
       <Stat label="Orders" title={status}>
         {times?.orderCount ?? NO_VALUE}
