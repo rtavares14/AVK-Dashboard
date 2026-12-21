@@ -520,7 +520,10 @@ export function OrdersPanel({
   }
 
   return (
-    <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
+    <div
+      data-testid="orders-panel"
+      className="mt-4 flex min-h-0 flex-1 flex-col gap-3"
+    >
       {routeStepsOrderId === null && (
         <>
           <OrderImportButton onImportComplete={handleImportComplete} />
@@ -574,6 +577,7 @@ export function OrdersPanel({
 
       {message && (
         <output
+          data-testid="application-error"
           role="alert"
           className="rounded-lg bg-red-50 p-2 text-xs text-red-800"
         >

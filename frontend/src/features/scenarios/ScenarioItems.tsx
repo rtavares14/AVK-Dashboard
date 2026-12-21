@@ -57,6 +57,7 @@ export function ScenarioItems({
               <li key={`${entry.binCode}-${entry.itemNo}-${index}`}>
                 <button
                   type="button"
+                  data-testid={`scenario-item-${entry.itemNo}`}
                   disabled={!editing || busy}
                   onClick={() => onPickItem(entry)}
                   title={editing ? 'Pick this item to move it' : undefined}

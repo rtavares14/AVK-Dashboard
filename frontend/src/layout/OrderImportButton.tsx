@@ -27,7 +27,7 @@ export function OrderImportButton({
     setMessage('')
 
     if (!file.name.toLowerCase().endsWith('.xlsx')) {
-      setMessage('Please select a valid .xlsx file.')
+      setMessage('Invalid file: please select a valid .xlsx file.')
       input.value = ''
       return
     }
@@ -60,6 +60,7 @@ export function OrderImportButton({
     <div className="flex flex-col items-start gap-2">
       <input
         ref={fileInputRef}
+        data-testid="order-import-input"
         type="file"
         accept=".xlsx"
         hidden
@@ -79,7 +80,11 @@ export function OrderImportButton({
         {loading ? 'Importing picks from the database.' : 'Import picks'}
       </button>
 
-      {message && <output className="text-sm text-slate-600">{message}</output>}
+      {message && (
+        <output role="alert" className="text-sm text-slate-600">
+          {message}
+        </output>
+      )}
     </div>
   )
 }

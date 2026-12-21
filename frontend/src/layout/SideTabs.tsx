@@ -28,6 +28,7 @@ export function SideTabs({
           type="button"
           role="tab"
           id={`side-tab-${tab.id}`}
+          data-testid={`side-tab-${tab.id}`}
           aria-selected={value === tab.id}
           aria-controls={`side-panel-${tab.id}`}
           onClick={() => onChange(tab.id)}

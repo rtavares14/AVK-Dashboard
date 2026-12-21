@@ -26,7 +26,10 @@ export function SettingsPage() {
   const [confirmReset, setConfirmReset] = useState(false)
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-100 text-slate-900">
+    <div
+      data-testid="settings-page"
+      className="flex min-h-screen flex-col bg-slate-100 text-slate-900"
+    >
       <SettingsHeader />
       <div className="flex flex-1 flex-col lg:flex-row">
         <SettingsNav sections={SECTIONS} />

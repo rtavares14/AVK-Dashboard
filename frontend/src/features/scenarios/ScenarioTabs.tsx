@@ -91,6 +91,7 @@ export function ScenarioTabs({
           ) : (
             <button
               key={scenario.id}
+              data-testid={`scenario-option-${scenario.id}`}
               type="button"
               onClick={() => onSelect(scenario.id)}
               title={scenario.name}
